@@ -76,6 +76,31 @@ final class SignedDocumentController extends Controller
         ]],200,['Cache-Control'=>'private, no-store']);
     }
 
+    public function customerSignature(Request $request, int $quote): JsonResponse
+    {
+        $artifact = SignedDocumentArtifact::query()
+            ->where('company_id', $this->companyId($request))
+            ->where('service_quote_id', $quote)->with('request')->latest('id')->firstOrFail();
+        $this->completion->bytes($artifact);
+        $signer = collect($artifact->evidence['signers'] ?? [])
+            ->first(fn($item) => strcasecmp($item['role'] ?? '', 'Customer') === 0);
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $path = $artifact->signed_pdf_path.'.customer';
+        abort_unless($signer && $artifact->request?->signed_at && $disk->exists($path), 404,
+            'Inline customer evidence is unavailable for this historical PDF.');
+        $ink = $disk->get($path);
+        abort_unless(is_string($ink) && hash_equals($signer['evidence_sha256'], hash('sha256', $ink)), 503,
+            'Customer signature evidence integrity failed.');
+        $png = str_starts_with($ink, "\x89PNG\r\n\x1a\n");
+        return response()->json(['data'=>[
+            'quote_id'=>$artifact->service_quote_id,
+            'signed_pdf_sha256'=>$artifact->signed_pdf_sha256,
+            'signed_at'=>$artifact->request->signed_at->toIso8601String(),
+            'png_base64'=>$png ? base64_encode($ink) : null,
+            'strokes'=>$png ? null : json_decode($ink, true, 512, JSON_THROW_ON_ERROR),
+        ]],200,['Cache-Control'=>'private, no-store']);
+    }
+
     public function download(Request $request,int $document)
     {
         $artifact=$this->scoped($request,$document);

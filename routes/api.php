@@ -609,6 +609,8 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
                 ->whereNumber('signature')->middleware('throttle:6,1');
         });
         Route::middleware(['company.access','company.permission:documents.read'])->group(function (): void {
+            Route::get('/quotes/{quote}/customer-signature',
+                [\App\Http\Controllers\Api\SignedDocumentController::class,'customerSignature'])->whereNumber('quote');
             Route::get('/signed-documents',
                 [\App\Http\Controllers\Api\SignedDocumentController::class,'index']);
             Route::get('/signed-documents/{document}',

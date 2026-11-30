@@ -102,6 +102,17 @@ final class SignatureCompletionService
                 throw new HttpException(503,'Signed PDF storage integrity failed.');
             }
 
+            // Keep original customer ink privately for the existing inline preview.
+            // Historical PDFs remain untouched; the digest already belongs to the audit record.
+            $customer = collect($signers)->first(fn($signer) => strcasecmp($signer['role'], 'Customer') === 0);
+            if ($customer !== null) {
+                $ink = $customer['png'] ?? json_encode($customer['strokes'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                if (!$disk->put($path.'.customer', $ink) || !hash_equals(hash('sha256', $ink), hash('sha256', (string)$disk->get($path.'.customer')))) {
+                    $disk->delete([$path, $path.'.customer']);
+                    throw new HttpException(503,'Unable to store customer signature evidence privately.');
+                }
+            }
+
             $evidence=[
                 'request_id'=>$signing->request_uuid,
                 'document_id'=>$signing->document_uuid,

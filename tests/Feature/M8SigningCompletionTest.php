@@ -135,6 +135,9 @@ class M8SigningCompletionTest extends TestCase
         $this->assertSame(hash('sha256',$bytes),$artifact->signed_pdf_sha256);
         $this->assertSame($source,Storage::disk('local')->get($quote->approved_pdf_path));
         $this->assertSame($bytes,Storage::disk('local')->get($artifact->signed_pdf_path));
+        $this->getJson('/api/v1/quotes/'.$quote->id.'/customer-signature')->assertOk()
+            ->assertJsonPath('data.png_base64',base64_encode($this->signaturePng()))
+            ->assertJsonPath('data.signed_pdf_sha256',$artifact->signed_pdf_sha256);
         $this->assertNotSame($source,$bytes);
         $this->assertDatabaseHas('signature_requests',['id'=>$record->id,'status'=>'signed']);
         $this->assertDatabaseCount('signed_document_artifacts',1);

@@ -4,6 +4,9 @@ namespace App\Services;
 
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
+use setasign\Fpdi\PdfParser\PdfParser;
+use setasign\Fpdi\PdfReader\PdfReader;
+use setasign\Fpdi\PdfParser\Type\{PdfArray, PdfDictionary, PdfString, PdfHexString, PdfNumeric, PdfType};
 
 /**
  * Builds a new signed evidence PDF from the exact M7 approval-frozen PDF.
@@ -63,78 +66,47 @@ final class SignedPdfService
             return $this->validAnchor($anchor, $pageCount) ? $anchor : null;
         }
 
-        // Mobile quotation PDF v1.4 marks the signature row with a tiny
-        // non-visible link rectangle. Do not infer placement for legacy PDFs.
-        if (!str_contains($source, 'sign2digital.invalid/signature-anchor-v1')) {
-            return null;
-        }
-        preg_match_all('~(\d+)\s+0\s+obj\b(.*?)\bendobj~s', $source, $parts,
-            PREG_SET_ORDER);
-        $objects = [];
-        foreach ($parts as $part) $objects[(int) $part[1]] = $part[2];
-        $marker = null;
-        $rect = null;
-        foreach ($objects as $id => $body) {
-            if (!str_contains($body, 'sign2digital.invalid/signature-anchor-v1')) {
-                continue;
-            }
-            if (preg_match('~\/Rect\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]~',
-                $body, $matches) === 1) {
-                $marker = $id;
-                $rect = array_map('floatval', array_slice($matches, 1));
-                break;
-            }
-        }
-        if ($marker === null || $rect === null) return null;
-
-        $pageIndex = 0;
-        $matchedPage = null;
-        foreach ($objects as $body) {
-            if (!preg_match('~\/Type\s*\/Page\b~', $body)) continue;
-            $pageIndex++;
-            // Some PDF writers put link annotations directly inside the
-            // page object rather than referencing a separate object.
-            if (str_contains($body, 'sign2digital.invalid/signature-anchor-v1')) {
-                $prefix = substr($body, 0,
-                    strpos($body, 'sign2digital.invalid/signature-anchor-v1'));
-                preg_match_all('~\/Rect\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]~',
-                    $prefix, $inline, PREG_SET_ORDER);
-                if ($inline) {
-                    $last = $inline[count($inline) - 1];
-                    $rect = array_map('floatval', array_slice($last, 1));
-                    $matchedPage = $pageIndex;
-                    break;
+        // Traverse the actual PDF page tree and resolve annotation references.
+        // Object numbering/order is not page order, especially after photos paginate.
+        $parser = new PdfParser(StreamReader::createByString($source));
+        $reader = new PdfReader($parser);
+        for ($i = 1; $i <= $pageCount; $i++) {
+            $page = $reader->getPage($i);
+            $annotations = $page->getAttribute('Annots', false);
+            if ($annotations === null) continue;
+            $annotations = PdfType::resolve($annotations, $parser);
+            if (!$annotations instanceof PdfArray) continue;
+            foreach ($annotations->value as $reference) {
+                $annotation = PdfType::resolve($reference, $parser);
+                if (!$annotation instanceof PdfDictionary) continue;
+                $action = PdfType::resolve(PdfDictionary::get($annotation, 'A'), $parser);
+                if (!$action instanceof PdfDictionary) continue;
+                $uri = PdfType::resolve(PdfDictionary::get($action, 'URI'), $parser);
+                $destination = $uri instanceof PdfString ? PdfString::unescape($uri->value)
+                    : ($uri instanceof PdfHexString ? hex2bin(preg_replace('/\s+/', '', $uri->value)) : null);
+                if ($destination !== 'https://sign2digital.invalid/signature-anchor-v1') continue;
+                $rect = PdfType::resolve(PdfDictionary::get($annotation, 'Rect'), $parser);
+                if (!$rect instanceof PdfArray || count($rect->value) !== 4) continue;
+                $coords = [];
+                foreach ($rect->value as $coordinate) {
+                    $number = PdfType::resolve($coordinate, $parser);
+                    if (!$number instanceof PdfNumeric) continue 2;
+                    $coords[] = (float)$number->value;
                 }
-            }
-            $annots = '';
-            if (preg_match('~\/Annots\s*\[(.*?)\]~s', $body, $refs)) {
-                $annots = $refs[1];
-            } elseif (preg_match('~\/Annots\s+(\d+)\s+0\s+R~', $body, $refs)) {
-                $annots = $objects[(int)$refs[1]] ?? '';
-            }
-            if (preg_match('~\b'.preg_quote((string)$marker, '~').'\s+0\s+R\b~',
-                $annots)) {
-                $matchedPage = $pageIndex;
-                break;
+                $boundary = $page->getBoundary();
+                if (!$boundary || $page->getRotation() !== 0) continue;
+                $factor = 25.4 / 72.0;
+                $anchor = [
+                    'page' => $i,
+                    'x' => 38 * $factor,
+                    'y' => ($boundary->getUry() - max($coords[1], $coords[3])) * $factor + 0.35,
+                    'date_x' => ($boundary->getWidth() - 38 - 138) * $factor,
+                    'width' => 138 * $factor,
+                ];
+                if ($this->validAnchor($anchor, $pageCount)) return $anchor;
             }
         }
-        if ($matchedPage === null && $pageCount === 1) $matchedPage = 1;
-        if ($matchedPage === null) return null;
-        $factor = 25.4 / 72.0;
-        // The URL annotation records only the signature row's vertical
-        // position and page. The Flutter PDF layout centers the tiny link
-        // widget within its column, so its rectangle's X is NOT the left edge
-        // of the Customer Signature line. Always use the actual frozen quote
-        // layout: 38pt A4 margin, 138pt signature line on the left.
-        // This also fixes already approved quotes made with a centered marker.
-        $anchor = [
-            'page' => $matchedPage,
-            'x' => 38 * $factor,
-            'y' => (841.89 - $rect[3]) * $factor + 0.35,
-            'date_x' => (595.28 - 38 - 138) * $factor,
-            'width' => 138 * $factor,
-        ];
-        return $this->validAnchor($anchor, $pageCount) ? $anchor : null;
+        return null;
     }
 
     private function validAnchor(array $anchor, int $pageCount): bool
@@ -167,7 +139,9 @@ final class SignedPdfService
                     throw new \RuntimeException('Signature preview unavailable.');
                 }
                 @chmod($temp, 0600);
-                $pdf->Image($temp, $x, $top, $width, 16, 'PNG');
+                $size = getimagesizefromstring($signer['png']);
+                $scale = min($width / $size[0], 16 / $size[1]);
+                $pdf->Image($temp, $x, $top + 16 - $size[1]*$scale, $size[0]*$scale, $size[1]*$scale, 'PNG');
             } finally {
                 @unlink($temp);
             }
@@ -270,7 +244,7 @@ final class SignedPdfService
                 $pdf->Cell(168,8,self::label(($index+1).'. '.$signer['role'].' signature'),0,1);
                 $pdf->SetFont('Helvetica','',10);
                 $pdf->SetX(20);
-                $pdf->Cell(168,6,self::label('Name: '.$signer['name'].' | Method: '.$signer['method']),0,1);
+                $pdf->Cell(168,6,self::label('Name: '.$signer['name']),0,1);
                 $top=$pdf->GetY()+2;
                 if (isset($signer['png'])) {
                     self::validatePng($signer['png']);
