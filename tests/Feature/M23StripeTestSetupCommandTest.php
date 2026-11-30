@@ -59,7 +59,7 @@ final class M23StripeTestSetupCommandTest extends TestCase
                     'id'=>$period==='yearly'?'price_testyearly':'price_testmonthly',
                     'product'=>'prod_testqa','active'=>true,'type'=>'recurring',
                     'currency'=>'chf',
-                    'unit_amount'=>$period==='yearly'?29000:2900,
+                    'unit_amount'=>$period==='yearly'?22000:1900,
                     'recurring'=>[
                         'interval'=>$period==='yearly'?'year':'month',
                         'interval_count'=>1,

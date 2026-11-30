@@ -59,7 +59,7 @@ final class M23StripeLiveSetupCommandTest extends TestCase
                     'object'=>'price','livemode'=>true,
                     'id'=>$id,'product'=>'prod_liveqa',
                     'active'=>true,'type'=>'recurring','currency'=>'chf',
-                    'unit_amount'=>$period==='yearly'?29000:2900,
+                    'unit_amount'=>$period==='yearly'?22000:1900,
                     'recurring'=>[
                         'interval'=>$period==='yearly'?'year':'month',
                         'interval_count'=>1,

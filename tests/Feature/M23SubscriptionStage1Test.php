@@ -83,6 +83,8 @@ final class M23SubscriptionStage1Test extends TestCase
             ->where('period','monthly')->firstOrFail();
         $year=DB::table('m23_plans')->where('code','business')
             ->where('period','yearly')->firstOrFail();
+        $this->assertSame(1900,(int)$month->amount_minor);
+        $this->assertSame(22000,(int)$year->amount_minor);
         $this->assertSame('published',$month->status);
         $this->assertSame('published',$year->status);
         $this->assertNull($month->document_limit);
@@ -104,9 +106,34 @@ final class M23SubscriptionStage1Test extends TestCase
         $this->assertSame(2,(int)$updated->revision);
         $this->assertSame(2,DB::table('m23_plan_revisions')
             ->where('plan_id',$month->id)->count());
-        $this->assertSame(29000,(int)DB::table('m23_plans')
+        $this->assertSame(22000,(int)DB::table('m23_plans')
             ->where('id',$year->id)->value('amount_minor'));
         $this->assertDatabaseCount('m23_company_subscriptions',0);
+    }
+
+    public function test_price_update_preserves_existing_stripe_mapping_and_configured_features(): void
+    {
+        $old = DB::table('m23_plans')->where('code','business')->where('period','monthly')->firstOrFail();
+        $features = json_encode(['quotes','invoices'], JSON_THROW_ON_ERROR);
+        DB::table('m23_plans')->where('id',$old->id)->update([
+            'amount_minor'=>2900, 'stripe_price_id'=>'price_OldBusinessMonth',
+            'features'=>$features, 'document_limit'=>120,
+        ]);
+        $migration = require database_path('migrations/2026_11_30_200000_update_business_subscription_prices.php');
+        $migration->up();
+        $migration->up();
+        $archived = DB::table('m23_plans')->where('id',$old->id)->firstOrFail();
+        $new = DB::table('m23_plans')->where('code','business')->where('period','monthly')->firstOrFail();
+        $this->assertSame('archived',$archived->status);
+        $this->assertSame(2900,(int)$archived->amount_minor);
+        $this->assertSame('price_OldBusinessMonth',$archived->stripe_price_id);
+        $this->assertSame(1900,(int)$new->amount_minor);
+        $this->assertSame('published',$new->status);
+        $this->assertNull($new->stripe_price_id);
+        $this->assertSame(['quotes','invoices'],json_decode($new->features,true));
+        $this->assertSame(120,(int)$new->document_limit);
+        $this->assertSame(2,DB::table('m23_plans')->where('status','published')->count());
+        $this->assertSame(3,DB::table('m23_plans')->count());
     }
 
     public function test_company_scope_never_uses_client_supplied_tenant_ids(): void

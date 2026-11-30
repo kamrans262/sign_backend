@@ -18,11 +18,11 @@ return new class extends Migration
             $features=json_encode(M23BillingService::FEATURES, JSON_THROW_ON_ERROR);
             foreach ([
                 'monthly' => [
-                    'amount'=>2900,
+                    'amount'=>1900,
                     'description'=>'Everything your team needs to manage jobs, clients and documents. Billed monthly.',
                 ],
                 'yearly' => [
-                    'amount'=>29000,
+                    'amount'=>22000,
                     'description'=>'One yearly payment for complete Business access.',
                 ],
             ] as $period=>$offer) {
