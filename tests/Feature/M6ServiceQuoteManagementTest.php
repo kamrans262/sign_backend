@@ -208,6 +208,60 @@ class M6ServiceQuoteManagementTest extends TestCase
     }
 
 
+    public function test_french_fixed_price_quote_preserves_explicit_money_and_terms(): void
+    {
+        $owner=$this->owner('french-quote@example.test');
+        $company=$this->company($owner,'French quote');
+        $this->asTenant($owner,$company);
+        config(['services.openai.key'=>'test-key']);
+        Http::fake(['https://api.openai.com/*'=>Http::response([
+            'choices'=>[['message'=>['content'=>json_encode([
+                'items'=>[['title'=>'Rénovation de salle de bain','description'=>'Travaux complets',
+                    'quantity'=>1,'dimensions'=>'12 m²','unit_price_minor'=>850000]],
+                'currency'=>'CHF','vat_basis_points'=>null,'deposit_basis_points'=>3000,
+                'validity_days'=>30,'terms'=>'Durée : 10 jours ouvrables.',
+                'clarification_question'=>null,
+            ])]]],
+        ],200)]);
+        $this->postJson('/api/v1/quotes/prepare/text',[
+            'text'=>'Rénovation complète salle de bain 12 m², forfait CHF 8500, acompte 30%, durée 10 jours ouvrables, validité 30 jours',
+        ])->assertOk()
+            ->assertJsonPath('data.snapshot.items.0.quantity',1)
+            ->assertJsonPath('data.snapshot.items.0.unit_price_minor',850000)
+            ->assertJsonPath('data.snapshot.deposit_basis_points',3000)
+            ->assertJsonPath('data.snapshot.vat_basis_points',null)
+            ->assertJsonPath('data.snapshot.validity_days',30);
+    }
+
+    public function test_item_photo_and_fixed_deposit_survive_reload_and_vat_requires_confirmation(): void
+    {
+        $owner=$this->owner('photos@example.test');
+        $company=$this->company($owner,'Photos');
+        $this->asTenant($owner,$company);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $photo='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+        $payload=$this->draft($this->client($company));
+        $payload['items'][0]['photos']=[$photo];
+        $payload['vat_confirmed']=false;
+        $payload['deposit_fixed_minor']=1234;
+        $payload['deposit_basis_points']=0;
+        $id=$this->postJson('/api/v1/quotes',$payload)->assertCreated()
+            ->assertJsonPath('data.quote.items.0.photos.0',$photo)
+            ->assertJsonPath('data.quote.deposit_minor',1234)
+            ->json('data.quote.id');
+        $this->getJson('/api/v1/quotes/'.$id)->assertOk()
+            ->assertJsonPath('data.quote.items.0.photos.0',$photo)
+            ->assertJsonPath('data.quote.vat_confirmed',false);
+        $this->postJson('/api/v1/quotes/'.$id.'/approve',['confirmed'=>true])->assertUnprocessable();
+        $legacy=$payload;
+        unset($legacy['items'][0]['photos']);
+        $this->patchJson('/api/v1/quotes/'.$id,$legacy)->assertUnprocessable();
+        $payload['vat_confirmed']=true;
+        $this->patchJson('/api/v1/quotes/'.$id,$payload)->assertOk()
+            ->assertJsonPath('data.quote.items.0.photos.0',$photo)
+            ->assertJsonPath('data.quote.vat_confirmed',true);
+    }
+
     public function test_short_clear_quote_prompt_is_accepted_without_inventing_missing_values(): void
     {
         $owner=$this->owner('short-quote@example.test');
