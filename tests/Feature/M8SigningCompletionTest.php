@@ -165,6 +165,22 @@ class M8SigningCompletionTest extends TestCase
         $this->assertDatabaseHas('signature_requests',['id'=>$record->id,'status'=>'signed']);
         $this->assertDatabaseCount('signed_document_artifacts',1);
         $this->assertDatabaseCount('signature_events',4); // request, viewed, signed, completed
+        $job = \App\Models\ServiceJob::create([
+            'company_id'=>$company->id,'client_id'=>$client->id,
+            'reference_number'=>'J-LINK-001','title'=>'Linked renovation',
+            'category'=>'active','stage'=>'planning','created_by'=>$user->id,
+        ]);
+        $key = 'signed-'.$artifact->id;
+        $this->patchJson('/api/v1/documents/'.$key.'/job',['job_id'=>$job->id])
+            ->assertOk()->assertJsonPath('data.document.job_id',$job->id)
+            ->assertJsonPath('data.document.project','Linked renovation');
+        $this->getJson('/api/v1/documents/quote-'.$quote->id)
+            ->assertOk()->assertJsonPath('data.document.job_id',$job->id);
+        $this->get('/api/v1/documents/'.$key.'/pdf')->assertOk()->assertContent($bytes);
+        $this->assertSame($source,Storage::disk('local')->get($quote->approved_pdf_path));
+        $this->assertSame($quote->revision,$quote->fresh()->revision);
+        $this->assertSame($artifact->signed_pdf_sha256,$artifact->fresh()->signed_pdf_sha256);
+        $this->patchJson('/api/v1/documents/'.$key.'/job',['job_id'=>$job->id])->assertOk();
         $this->postJson('/api/public/signing/'.$token.'/submit',$data)->assertStatus(410);
         $this->assertDatabaseCount('signed_document_artifacts',1);
 

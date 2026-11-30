@@ -589,6 +589,8 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
                 ->whereNumber('attachment')->middleware('throttle:30,1');
         });
         Route::middleware(['company.access','company.permission:documents.write'])->group(function (): void {
+            Route::patch('/documents/{document}/job', [\App\Http\Controllers\Api\DocumentController::class,'linkJob'])
+                ->middleware(['company.permission:quotes.write','company.permission:jobs.read','company.permission:documents.read','throttle:15,1']);
             Route::post('/documents', [\App\Http\Controllers\Api\DocumentController::class,'store'])
                 ->middleware('throttle:15,1');
             Route::post('/documents/{document}/versions',

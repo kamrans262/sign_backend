@@ -48,6 +48,38 @@ final class DocumentController extends Controller
         ]],200,['Cache-Control'=>'private, no-store']);
     }
 
+    /** File association only: never regenerate or revise an approved/signed PDF. */
+    public function linkJob(Request $request, string $document): JsonResponse
+    {
+        $company = $this->company($request);
+        $data = $request->validate(['job_id'=>['required','integer','min:1']]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $company, $document, $data): void {
+            $item = $this->documents->resolve($company->id, $document);
+            abort_unless(in_array($item['kind'], ['quote','signed'], true), 409,
+                'Only quotation documents can be linked here.');
+            $quoteId = $item['kind'] === 'quote' ? $item['entity_id'] :
+                \App\Models\SignedDocumentArtifact::query()->where('company_id',$company->id)
+                    ->whereKey($item['entity_id'])->firstOrFail()->service_quote_id;
+            $quote = \App\Models\ServiceQuote::query()->where('company_id',$company->id)
+                ->whereKey($quoteId)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($quote->status, ['draft','approved','sent'], true) ||
+                $item['kind'] === 'signed', 409, 'This quotation cannot be linked.');
+            $job = \App\Models\ServiceJob::query()->where('company_id',$company->id)
+                ->whereKey($data['job_id'])->lockForUpdate()->first();
+            abort_unless($job && in_array($job->category,['active','completed'],true)
+                && $quote->client_id !== null && (int)$job->client_id === (int)$quote->client_id,
+                422, 'Choose a job belonging to the quotation client.');
+            if ((int)$quote->service_job_id === (int)$job->id) return;
+            abort_unless($quote->service_job_id === null, 409, 'This quotation is already linked to a job.');
+            // Keep revision, PDF digests, signature requests and signing dates unchanged.
+            \Illuminate\Support\Facades\DB::table('service_quotes')->where('id',$quote->id)
+                ->where('company_id',$company->id)->update(['service_job_id'=>$job->id]);
+            AuditLogger::record('mobile.document.job_linked',$request->user(),$quote,$company,
+                metadata:['document_id'=>$document,'job_id'=>$job->id],request:$request);
+        }, 3);
+        return $this->show($request, $document);
+    }
+
     public function history(Request $request, string $document): JsonResponse
     {
         return response()->json(['data'=>['events'=>
