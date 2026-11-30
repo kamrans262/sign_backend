@@ -182,6 +182,19 @@
         <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Remaining after deposit') }}</span><span class="summary-amount">{{ $quote->currency }} {{ number_format(($quote->total_minor-$quote->deposit_minor)/100,2) }}</span></div>
         @endif
       </div>
+      @php($quotePhotos = $quote->items->flatMap(fn($item) => $item->photoData()))
+      @if($quotePhotos->isNotEmpty())
+      <div style="padding:20px;break-inside:auto">
+        <h2 class="section-title">{{ match(app()->getLocale()) { 'fr'=>'Photos jointes','de'=>'Beigefügte Fotos','it'=>'Foto allegate',default=>'Attached Photos' } }}</h2>
+        @foreach($quotePhotos->chunk(3) as $row)
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px;break-inside:avoid">
+          @foreach($row as $photo)
+          <img src="data:{{ str_starts_with($photo, 'iVBOR') ? 'image/png' : 'image/jpeg' }};base64,{{ $photo }}" alt="" style="width:100%;height:110px;object-fit:contain">
+          @endforeach
+        </div>
+        @endforeach
+      </div>
+      @endif
       <div class="signature-fields" aria-label="Signature lines">
         <div class="signature-field"><div class="signature-line"></div><div class="signature-caption">{{ \App\Support\PublicPageText::tr('Customer Signature') }}</div></div>
         <div class="signature-field"><div class="signature-line"></div><div class="signature-caption">{{ \App\Support\PublicPageText::tr('Date') }}</div></div>

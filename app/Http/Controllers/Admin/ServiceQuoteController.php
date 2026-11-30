@@ -221,6 +221,10 @@ class ServiceQuoteController extends Controller
                 abort_unless($quote->status==='draft',409);
                 $quote->update(array_merge($data,['updated_by'=>$request->user()->id,
                     'revision'=>$quote->revision+1]));
+                // The legacy admin form has no photo editor; preserve item attachments.
+                if ($quote->items()->get()->contains(fn($row) => !empty($row->photo_paths))) {
+                    throw ValidationException::withMessages(['items'=>'Edit quotations with attached photos in the mobile app.']);
+                }
                 $quote->items()->delete();
             }
             foreach($items as $item) $quote->items()->create($item);

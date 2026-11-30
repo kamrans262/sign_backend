@@ -32,7 +32,7 @@ class ServiceQuoteController extends Controller
             ->with('items')->findOrFail($id);
     }
 
-    private function payload(ServiceQuote $quote): array
+    private function payload(ServiceQuote $quote, bool $includePhotoData = true): array
     {
         $quote->loadMissing('items');
         return [
@@ -73,6 +73,7 @@ class ServiceQuoteController extends Controller
                 'unit_price_minor' => $item->unit_price_minor,
                 'other_fields' => $item->other_fields ?? [],
                 'unresolved_fields' => $item->unresolved_fields ?? [],
+                ...($includePhotoData ? ['photos' => $item->photoData()] : ['photo_paths' => $item->photo_paths ?? []]),
             ])->values(),
         ];
     }
@@ -133,6 +134,8 @@ class ServiceQuoteController extends Controller
             'items.*.other_fields' => ['nullable','array','max:25'],
             'items.*.unresolved_fields' => ['nullable','array','max:25'],
             'items.*.unresolved_fields.*' => ['string','max:100'],
+            'items.*.photos' => ['sometimes','array','max:12'],
+            'items.*.photos.*' => ['required','string','max:341336'],
         ]);
         $companyId = $this->company($request)->id;
         // Server assigns all new numbers. Do not modify legacy custom numbers.
@@ -153,7 +156,22 @@ class ServiceQuoteController extends Controller
         }
         $data['client_name'] = trim((string)($data['client_name'] ?? ''));
         $data['terms'] = trim((string)($data['terms'] ?? ''));
+        $photoCount = 0;
+        $photoBytes = 0;
         foreach ($data['items'] as &$item) {
+            foreach ($item['photos'] ?? [] as $encoded) {
+                $bytes = base64_decode($encoded, true);
+                $info = is_string($bytes) ? @getimagesizefromstring($bytes) : false;
+                if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true) ||
+                    strlen($bytes) > 256000 || $info[0] > 2000 || $info[1] > 2000) {
+                    throw ValidationException::withMessages(['items'=>'Use JPEG or PNG photos under 250 KB and 2000 pixels per side.']);
+                }
+                $photoCount++;
+                $photoBytes += strlen($bytes);
+            }
+            if ($photoCount > 12 || $photoBytes > 1500000) {
+                throw ValidationException::withMessages(['items'=>'A quotation supports up to 12 photos and 1.5 MB of images.']);
+            }
             $item['title'] = trim($item['title']);
             $item['description'] = trim((string) ($item['description'] ?? ''));
             if ($item['title'] === '') {
@@ -226,12 +244,28 @@ class ServiceQuoteController extends Controller
                 $quote->update(array_merge($data, [
                     'updated_by'=>$request->user()->id,'revision'=>$quote->revision + 1,
                 ]));
+                // Older clients do not send photo fields. Never silently discard attachments.
+                if ($quote->items()->get()->contains(fn($row) => !empty($row->photo_paths)) &&
+                    collect($items)->contains(fn($row) => !array_key_exists('photos', $row))) {
+                    throw ValidationException::withMessages(['items'=>'Update the app before editing a quotation with photos.']);
+                }
                 $quote->items()->delete();
             }
             foreach ($items as $index=>$item) {
-                $quote->items()->create(array_merge($item, ['position'=>$index+1]));
+                $paths = [];
+                foreach ($item['photos'] ?? [] as $encoded) {
+                    $bytes = base64_decode($encoded, true);
+                    $path = 'quotes/photos/'.$company->id.'/'.$quote->id.'/'.hash('sha256', $bytes);
+                    // Immutable content-addressed photos also preserve historical revisions.
+                    if (!Storage::disk('local')->exists($path) && !Storage::disk('local')->put($path, $bytes)) {
+                        throw ValidationException::withMessages(['items'=>'A quotation photo could not be saved.']);
+                    }
+                    $paths[] = $path;
+                }
+                unset($item['photos']);
+                $quote->items()->create(array_merge($item, ['position'=>$index+1, 'photo_paths'=>$paths]));
             }
-            $snapshot = $this->payload($quote->fresh()->load('items'));
+            $snapshot = $this->payload($quote->fresh()->load('items'), false);
             $quote->revisions()->create([
                 'revision'=>$quote->revision,'snapshot'=>$snapshot,
                 'actor_user_id'=>$request->user()->id,'created_at'=>now(),
@@ -355,7 +389,7 @@ class ServiceQuoteController extends Controller
             }
             $item->revisions()->create([
                 'revision' => $item->revision,
-                'snapshot' => $this->payload($item->fresh()->load('items')),
+                'snapshot' => $this->payload($item->fresh()->load('items'), false),
                 'actor_user_id' => $request->user()->id,
                 'created_at' => now(),
             ]);
