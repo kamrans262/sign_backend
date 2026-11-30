@@ -50,7 +50,9 @@ class ServiceQuoteController extends Controller
             'valid_until' => $quote->valid_until?->format('Y-m-d'),
             'currency' => $quote->currency,
             'vat_basis_points' => $quote->vat_basis_points,
+            'vat_confirmed' => $quote->vat_confirmed ?? true,
             'deposit_basis_points' => $quote->deposit_basis_points,
+            'deposit_fixed_minor' => $quote->deposit_fixed_minor,
             'terms' => $quote->terms ?? '',
             'payment_details' => $quote->payment_details,
             'source_method' => $quote->source_method,
@@ -120,7 +122,9 @@ class ServiceQuoteController extends Controller
             'valid_until' => ['nullable','date_format:Y-m-d','after_or_equal:quote_date'],
             'currency' => ['required', Rule::in(['CHF','EUR','GBP','USD'])],
             'vat_basis_points' => ['required','integer','between:0,10000'],
+            'vat_confirmed' => ['sometimes','boolean'],
             'deposit_basis_points' => ['required','integer','between:0,10000'],
+            'deposit_fixed_minor' => ['sometimes','nullable','integer','between:0,100000000000000'],
             'terms' => ['nullable','string','max:20000'],
             'source_method' => ['nullable',Rule::in(['text','voice','handwrittenPhoto','manual'])],
             'payment_details' => ['nullable','array:iban,accountHolder,street,buildingNumber,postalCode,city,country,paymentReference'],
@@ -184,7 +188,7 @@ class ServiceQuoteController extends Controller
         return $data;
     }
 
-    private function amounts(array $items, int $vatBp, int $depositBp): array
+    private function amounts(array $items, int $vatBp, int $depositBp, ?int $fixedDeposit = null): array
     {
         $sum = 0;
         foreach ($items as $item) {
@@ -198,9 +202,12 @@ class ServiceQuoteController extends Controller
         }
         $vat = intdiv($sum * $vatBp + 5000, 10000);
         $total = $sum + $vat;
+        if ($fixedDeposit !== null && $fixedDeposit > $total) {
+            throw ValidationException::withMessages(['deposit_fixed_minor'=>'Deposit cannot exceed the quotation total.']);
+        }
         return [
             'subtotal_minor'=>$sum, 'vat_minor'=>$vat, 'total_minor'=>$total,
-            'deposit_minor'=>intdiv($total * $depositBp + 5000, 10000),
+            'deposit_minor'=>$fixedDeposit ?? intdiv($total * $depositBp + 5000, 10000),
         ];
     }
 
@@ -214,8 +221,14 @@ class ServiceQuoteController extends Controller
         unset($data['expected_revision']);
         $data['service_job_id'] = $data['job_id'] ?? null;
         unset($data['job_id']);
+        $data['vat_confirmed'] = $data['vat_confirmed'] ?? ($quote?->vat_confirmed ?? true);
+        $fixedDeposit = array_key_exists('deposit_fixed_minor', $data)
+            ? ($data['deposit_fixed_minor'] === null ? null : (int)$data['deposit_fixed_minor'])
+            : ($quote?->deposit_fixed_minor === null ? null : (int)$quote->deposit_fixed_minor);
+        $data['deposit_fixed_minor'] = $fixedDeposit;
+        if ($fixedDeposit !== null) $data['deposit_basis_points'] = 0;
         $data = array_merge($data, $this->amounts($items,
-            (int)$data['vat_basis_points'], (int)$data['deposit_basis_points']));
+            (int)$data['vat_basis_points'], (int)$data['deposit_basis_points'], $fixedDeposit));
         return DB::transaction(function () use ($request,$quote,$data,$items,$company,$expectedRevision): ServiceQuote {
             if ($quote === null) {
                 $number = app(\App\Services\CompanyDocumentNumberService::class)
@@ -353,6 +366,9 @@ class ServiceQuoteController extends Controller
                 throw ValidationException::withMessages([
                     'quote' => 'Complete client, terms and every price before approval.',
                 ]);
+            }
+            if ($item->vat_confirmed === false) {
+                throw ValidationException::withMessages(['vat_basis_points'=>'Confirm VAT before approval.']);
             }
             foreach ($item->items as $row) {
                 if ($row->quantity === null || $row->unit_price_minor === null ||

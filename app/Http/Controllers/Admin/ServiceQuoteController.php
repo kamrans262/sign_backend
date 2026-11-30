@@ -178,6 +178,7 @@ class ServiceQuoteController extends Controller
         // Revision is a concurrency guard, not a database column update.
         $data['expected_revision']=$data['expected_revision']??null;
         $data['source_method']='manual';
+        $data['vat_confirmed']=true;
         $subtotal=0;
         $complete=true;
         foreach($items as $item) {
@@ -222,6 +223,9 @@ class ServiceQuoteController extends Controller
                 $quote->update(array_merge($data,['updated_by'=>$request->user()->id,
                     'revision'=>$quote->revision+1]));
                 // The legacy admin form has no photo editor; preserve item attachments.
+                if ($quote->deposit_fixed_minor !== null) {
+                    throw ValidationException::withMessages(['deposit_percent'=>'Edit quotations with a fixed deposit in the mobile app.']);
+                }
                 if ($quote->items()->get()->contains(fn($row) => !empty($row->photo_paths))) {
                     throw ValidationException::withMessages(['items'=>'Edit quotations with attached photos in the mobile app.']);
                 }
@@ -286,7 +290,7 @@ class ServiceQuoteController extends Controller
             }
             abort_unless($target->status==='draft',409,'Only drafts can be approved.');
             if ($target->total_minor===null || !trim((string)$target->client_name) ||
-                !trim((string)$target->terms) || $target->items->isEmpty() ||
+                !trim((string)$target->terms) || $target->vat_confirmed === false || $target->items->isEmpty() ||
                 $target->items->contains(fn($i)=>$i->quantity===null ||
                     $i->unit_price_minor===null || !trim((string)$i->title) ||
                     ($i->dimensions!==null && trim($i->dimensions)==='') ||

@@ -11,7 +11,7 @@ class ServiceQuote extends Model
     protected $fillable = [
         'company_id','client_id','service_job_id','created_by','updated_by',
         'reference_number','custom_quote_number','client_name','client_email','client_phone','billing_address',
-        'quote_date','valid_until','currency','vat_basis_points','deposit_basis_points',
+        'quote_date','valid_until','currency','vat_basis_points','vat_confirmed','deposit_basis_points','deposit_fixed_minor',
         'terms','payment_details','source_method','status','status_before_archive','revision','link_version','subtotal_minor',
         'vat_minor','total_minor','deposit_minor','approved_at','sent_at','archived_at',
         'approved_pdf_path','approved_pdf_sha256','approved_pdf_revision',
@@ -21,7 +21,7 @@ class ServiceQuote extends Model
     {
         return [
             'quote_date' => 'date:Y-m-d', 'valid_until' => 'date:Y-m-d',
-            'payment_details' => 'array', 'approved_at' => 'datetime',
+            'payment_details' => 'array', 'vat_confirmed' => 'boolean', 'approved_at' => 'datetime',
             'sent_at' => 'datetime','archived_at' => 'datetime',
         ];
     }
