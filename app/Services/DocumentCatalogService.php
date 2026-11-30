@@ -58,7 +58,7 @@ final class DocumentCatalogService
             'client_id' => $row->client_id === null ? null : (int) $row->client_id,
             'job_id' => $row->job_id === null ? null : (int) $row->job_id,
             'category' => (string) $row->category, 'number' => (string) $row->number,
-            'title' => $kind === 'signed' ? 'Signed Quote '.$row->number :
+            'title' => $kind === 'signed' ? 'Quote '.$row->number :
                 ($kind === 'quote' ? 'Quote '.$row->number :
                 ($kind === 'addendum' ? 'Addendum '.$row->number : (string) $row->managed_title)),
             'project' => (string) $row->project, 'customer' => (string) $row->customer,

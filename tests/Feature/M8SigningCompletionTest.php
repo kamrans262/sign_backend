@@ -171,6 +171,12 @@ class M8SigningCompletionTest extends TestCase
             'category'=>'active','stage'=>'planning','created_by'=>$user->id,
         ]);
         $key = 'signed-'.$artifact->id;
+        $this->getJson('/api/v1/documents/'.$key)->assertOk()
+            ->assertJsonPath('data.document.title','Quote '.($quote->custom_quote_number ?: $quote->reference_number))
+            ->assertJsonPath('data.document.status','signed');
+        $this->getJson('/api/v1/documents?kind=signed')->assertOk()
+            ->assertJsonPath('data.documents.0.title','Quote '.($quote->custom_quote_number ?: $quote->reference_number))
+            ->assertJsonPath('data.documents.0.status','signed');
         $this->patchJson('/api/v1/documents/'.$key.'/job',['job_id'=>$job->id])
             ->assertOk()->assertJsonPath('data.document.job_id',$job->id)
             ->assertJsonPath('data.document.project','Linked renovation');
