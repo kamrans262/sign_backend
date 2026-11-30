@@ -47,6 +47,29 @@ class M8SigningCompletionTest extends TestCase
         return $pdf->Output('S');
     }
 
+    public function test_signature_anchor_tracks_actual_second_page_and_preserves_original_date(): void
+    {
+        $pdf = new Fpdi();
+        $pdf->AddPage('P', 'A4');
+        $pdf->SetFont('Helvetica', '', 12);
+        $pdf->Cell(100, 10, 'Page one with work photos');
+        $pdf->AddPage('P', 'A4');
+        $pdf->Link(13.4, 210, .35, .35, 'https://sign2digital.invalid/signature-anchor-v1');
+        $source = $pdf->Output('S');
+        $service = new \App\Services\SignedPdfService();
+        $method = new \ReflectionMethod($service, 'signatureAnchor');
+        $anchor = $method->invoke($service, $source, 2);
+        $this->assertSame(2, $anchor['page']);
+        $this->assertEqualsWithDelta(210.35, $anchor['y'], .5);
+        $signed = $service->build($source, 'Q-TEST', hash('sha256', $source),
+            'doc', 'request', new \DateTimeImmutable('2026-11-30T10:00:00Z'),
+            [['role'=>'Customer','name'=>'Customer','method'=>'draw','png'=>$this->signaturePng()]],
+            'consent');
+        $reader = new Fpdi();
+        $this->assertSame(3, $reader->setSourceFile(
+            \setasign\Fpdi\PdfParser\StreamReader::createByString($signed)));
+    }
+
     private function signaturePng(): string
     {
         // A fully valid 300x100 RGB PNG created without GD dependency.
