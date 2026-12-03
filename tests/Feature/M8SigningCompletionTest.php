@@ -136,6 +136,11 @@ class M8SigningCompletionTest extends TestCase
         Storage::fake('local');
         [$user,$company,$client]=$this->tenant();
         [$quote,$source]=$this->approvedQuote($client);
+        $creator = User::factory()->create(['is_active'=>true]);
+        $company->users()->attach($creator->id, ['role'=>'member','status'=>'active',
+            'permissions'=>'["quotes.read","documents.read"]']);
+        // The owner sends the quotation, but a different team member created it.
+        $quote->update(['created_by'=>$creator->id]);
         $result=$this->postJson('/api/v1/quotes/'.$quote->id.'/signature-requests',[
             'signer_name'=>'Signing Customer',
             'signer_email'=>'customer@example.test',
@@ -165,6 +170,21 @@ class M8SigningCompletionTest extends TestCase
         $this->assertDatabaseHas('signature_requests',['id'=>$record->id,'status'=>'signed']);
         $this->assertDatabaseCount('signed_document_artifacts',1);
         $this->assertDatabaseCount('signature_events',4); // request, viewed, signed, completed
+        $notifications = app(\App\Services\M20BusinessNotifications::class);
+        $notifications->notifySignedQuote($record->id);
+        $notifications->sync();
+        $this->assertDatabaseHas('m20_notifications', [
+            'company_id'=>$company->id, 'recipient_user_id'=>$creator->id,
+            'event_key'=>'document.signed.'.$record->id,
+            'link_type'=>'signed_quote','link_id'=>$artifact->id,
+        ]);
+        $this->assertDatabaseMissing('m20_notifications', [
+            'company_id'=>$company->id,'recipient_user_id'=>$user->id,
+            'event_key'=>'document.signed.'.$record->id,
+        ]);
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('m20_notifications')
+            ->where('recipient_user_id',$creator->id)
+            ->where('event_key','document.signed.'.$record->id)->count());
         $job = \App\Models\ServiceJob::create([
             'company_id'=>$company->id,'client_id'=>$client->id,
             'reference_number'=>'J-LINK-001','title'=>'Linked renovation',

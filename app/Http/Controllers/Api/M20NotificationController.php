@@ -27,14 +27,24 @@ final class M20NotificationController extends Controller
         $filters = $request->validate([
             'per_page' => ['nullable', 'integer', 'between:1,100'],
             'unread_only' => ['nullable', 'boolean'],
+            'quote_links' => ['nullable', 'boolean'],
         ]);
         // Safe on-demand sync, stage 1 has no cron, SMS, email or FCM.
         $due->syncForUser($request->attributes->get('company')->id, $request->user()->id);
         $query = $this->scope($request)->whereNull('dismissed_at');
         if ($filters['unread_only'] ?? false) $query->whereNull('read_at');
         $page = $query->orderByDesc('id')->paginate($filters['per_page'] ?? 50);
+        // Older mobile releases only understand reminder links. Keep their
+        // inbox readable while exposing the new signed-quote link to updated apps.
+        $records = array_map(static function ($row) use ($filters) {
+            if ($row->link_type === 'signed_quote' && !($filters['quote_links'] ?? false)) {
+                $row->link_type = null;
+                $row->link_id = null;
+            }
+            return $row;
+        }, $page->items());
         return $this->response([
-            'records' => $page->items(), 'total' => $page->total(),
+            'records' => $records, 'total' => $page->total(),
             'page' => $page->currentPage(), 'last_page' => $page->lastPage(),
             'unread_count' => $this->scope($request)->whereNull('dismissed_at')->whereNull('read_at')->count(),
         ]);

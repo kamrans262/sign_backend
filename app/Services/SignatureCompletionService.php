@@ -160,6 +160,15 @@ final class SignatureCompletionService
                     'approved_sha256'=>$signing->approved_pdf_sha256,
                     'signed_sha256'=>$sha,
                 ],request:$request);
+            // The signed artifact must be committed before notification creation.
+            // A notification outage must never invalidate a successful signature.
+            DB::afterCommit(static function () use ($requestId): void {
+                try {
+                    app(M20BusinessNotifications::class)->notifySignedQuote($requestId);
+                } catch (\Throwable $error) {
+                    report($error); // The scheduled business sync is the retry path.
+                }
+            });
             return $artifact;
         }, 3);
     }

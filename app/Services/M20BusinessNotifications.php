@@ -29,6 +29,7 @@ final class M20BusinessNotifications
     private function emit(
         int $companyId, int $owner, string $key, string $event,
         string $category, array $variables,
+        ?string $linkType = null, ?int $linkId = null,
     ): bool {
         $prefs = DB::table('m20_notification_preferences')
             ->where('company_id', $companyId)->where('user_id', $owner)->first();
@@ -42,9 +43,62 @@ final class M20BusinessNotifications
             'title' => $copy['title'], 'body' => $copy['body'],
             // A notification is NEVER a capability grant. Business screens
             // independently authorize records and company membership.
-            'link_type' => null, 'link_id' => null,
+            'link_type' => $linkType, 'link_id' => $linkId,
             'created_at' => now(), 'updated_at' => now(),
         ]) === 1;
+    }
+
+    /** Notify the original quotation author, not the company owner or sender. */
+    private function signedQuoteQuery()
+    {
+        return DB::table('signature_requests as source')
+            ->join('service_quotes as quote', function ($join): void {
+                $join->on('quote.id', '=', 'source.service_quote_id')
+                    ->on('quote.company_id', '=', 'source.company_id');
+            })
+            ->join('companies as c', 'c.id', '=', 'source.company_id')
+            ->join('company_user as cu', function ($join): void {
+                $join->on('cu.company_id', '=', 'source.company_id')
+                    ->on('cu.user_id', '=', 'quote.created_by');
+            })
+            ->join('users as u', 'u.id', '=', 'quote.created_by')
+            ->join('signed_document_artifacts as artifact', function ($join): void {
+                $join->on('artifact.signature_request_id', '=', 'source.id')
+                    ->on('artifact.company_id', '=', 'source.company_id')
+                    ->on('artifact.service_quote_id', '=', 'quote.id');
+            })
+            ->where('c.status', 'active')->where('cu.status', 'active')
+            ->where('u.is_active', true)
+            ->where('source.status', 'signed')->whereNotNull('source.signed_at')
+            ->whereNotExists(function ($q): void {
+                $q->selectRaw('1')->from('m20_notifications as n')
+                    ->whereColumn('n.company_id', 'source.company_id')
+                    ->whereColumn('n.recipient_user_id', 'quote.created_by')
+                    ->whereRaw(DB::connection()->getDriverName() === 'sqlite'
+                        ? "n.event_key = ('document.signed.' || source.id)"
+                        : "n.event_key = CONCAT('document.signed.', source.id)");
+            })
+            ->select('source.id', 'source.company_id', 'quote.created_by',
+                'quote.reference_number', 'quote.custom_quote_number',
+                'quote.client_name', 'source.signer_name', 'artifact.id as artifact_id');
+    }
+
+    private function emitSignedQuote(object $item): bool
+    {
+        return $this->emit(
+            (int) $item->company_id, (int) $item->created_by,
+            'quote.signed', 'document.signed.'.$item->id,
+            'document', [
+                'quote_number' => $item->custom_quote_number ?: $item->reference_number,
+                'customer_name' => $item->client_name ?: $item->signer_name,
+            ], 'signed_quote', (int) $item->artifact_id
+        );
+    }
+
+    public function notifySignedQuote(int $requestId): bool
+    {
+        $item = $this->signedQuoteQuery()->where('source.id', $requestId)->first();
+        return $item ? $this->emitSignedQuote($item) : false;
     }
 
     public function sync(int $limit = 40): array
@@ -106,27 +160,10 @@ final class M20BusinessNotifications
 
         // Only real, stored signed artifacts count as completed signatures.
         // This does not expose signatures or document PDFs in the push payload.
-        $signed = $this->authorizedOwner(DB::table('signature_requests as source'))
-            ->where('source.status', 'signed')->whereNotNull('source.signed_at')
-            ->whereExists(function ($q): void {
-                $q->selectRaw('1')->from('signed_document_artifacts as a')
-                    ->whereColumn('a.signature_request_id', 'source.id')
-                    ->whereColumn('a.company_id', 'source.company_id');
-            })
-            ->whereNotExists(function ($q): void {
-                $q->selectRaw('1')->from('m20_notifications as n')
-                    ->whereColumn('n.company_id', 'source.company_id')
-                    ->whereColumn('n.recipient_user_id', 'c.owner_user_id')
-                    ->whereRaw((DB::connection()->getDriverName() === 'sqlite' ? "n.event_key = ('document.signed.' || source.id)" : "n.event_key = CONCAT('document.signed.', source.id)"));
-            })
-            ->select('source.id', 'source.company_id', 'c.owner_user_id')
+        $signed = $this->signedQuoteQuery()
             ->orderByDesc('source.id')->limit($limit)->get();
         foreach ($signed as $item) {
-            $counts['document'] += (int) $this->emit(
-                $item->company_id, $item->owner_user_id,
-                'document.signed', 'document.signed.'.$item->id,
-                'document', []
-            );
+            $counts['document'] += (int) $this->emitSignedQuote($item);
         }
         // Verified M13 customer reservations require a company staff review.
         // Only the completed/signed artifact and decision are inspected; neither
@@ -202,7 +239,12 @@ final class M20BusinessNotifications
         }
         if ($event === 'document.signed') {
             return DB::table('signature_requests as sr')
+                ->join('service_quotes as quote', function ($join): void {
+                    $join->on('quote.id', '=', 'sr.service_quote_id')
+                        ->on('quote.company_id', '=', 'sr.company_id');
+                })
                 ->where('sr.id', $id)->where('sr.company_id', $companyId)
+                ->where('quote.created_by', $notification->recipient_user_id)
                 ->where('sr.status', 'signed')->whereNotNull('sr.signed_at')
                 ->whereExists(function ($q): void {
                     $q->selectRaw('1')->from('signed_document_artifacts as a')
