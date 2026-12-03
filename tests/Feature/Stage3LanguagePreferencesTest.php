@@ -35,7 +35,7 @@ final class Stage3LanguagePreferencesTest extends TestCase
     {
         foreach (['en','fr','de','it'] as $locale) {
             foreach (['in_app','push'] as $channel) {
-                $this->assertSame(7, DB::table('m20_notification_templates')
+                $this->assertSame($channel === 'in_app' ? 8 : 7, DB::table('m20_notification_templates')
                     ->where('locale',$locale)->where('channel',$channel)->count());
                 $row=DB::table('m20_notification_templates')
                     ->where('template_key','invoice.payment_due')
@@ -46,6 +46,15 @@ final class Stage3LanguagePreferencesTest extends TestCase
         }
 
         $template=app(M20NotificationTemplates::class);
+        foreach (['en','fr','de','it'] as $locale) {
+            $signed = $template->render('quote.signed','in_app',$locale,[
+                'customer_name'=>'Signing Customer','quote_number'=>'Q-001',
+            ]);
+            $this->assertNotNull($signed);
+            $this->assertStringContainsString('Signing Customer',$signed['body']);
+            $this->assertStringContainsString('Q-001',$signed['body']);
+            $this->assertStringNotContainsString('{quote_number}',$signed['body']);
+        }
         foreach (['fr','de','it'] as $locale) {
             $rendered=$template->render('invoice.payment_due','in_app',$locale,[
                 'invoice_number'=>'INV-003',

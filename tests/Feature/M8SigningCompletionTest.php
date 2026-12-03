@@ -188,6 +188,7 @@ class M8SigningCompletionTest extends TestCase
         $job = \App\Models\ServiceJob::create([
             'company_id'=>$company->id,'client_id'=>$client->id,
             'reference_number'=>'J-LINK-001','title'=>'Linked renovation',
+            'description'=>'Link the signed quotation to the renovation job.',
             'category'=>'active','stage'=>'planning','created_by'=>$user->id,
         ]);
         $key = 'signed-'.$artifact->id;
