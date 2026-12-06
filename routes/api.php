@@ -137,6 +137,11 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
         Route::post('/me/email-change', [\App\Http\Controllers\Api\M22AccountController::class,'emailStart'])->middleware('throttle:3,1');
         Route::post('/me/email-change/verify', [\App\Http\Controllers\Api\M22AccountController::class,'emailVerify'])->middleware('throttle:8,1');
         Route::delete('/me/email-change', [\App\Http\Controllers\Api\M22AccountController::class,'emailCancel'])->middleware('throttle:5,1');
+        Route::get('/document-preferences', [\App\Http\Controllers\Api\DocumentPreferencesController::class, 'show'])->middleware(['company.access', 'throttle:60,1']);
+        Route::patch('/document-preferences', [\App\Http\Controllers\Api\DocumentPreferencesController::class, 'update'])->middleware(['company.access', 'throttle:20,1']);
+        Route::get('/me/saved-signature', [\App\Http\Controllers\Api\DocumentPreferencesController::class, 'signature'])->middleware('throttle:30,1');
+        Route::put('/me/saved-signature', [\App\Http\Controllers\Api\DocumentPreferencesController::class, 'saveSignature'])->middleware('throttle:10,1');
+        Route::delete('/me/saved-signature', [\App\Http\Controllers\Api\DocumentPreferencesController::class, 'deleteSignature'])->middleware('throttle:10,1');
         Route::get('/me/preferences', [\App\Http\Controllers\Api\M22AccountController::class,'preferences']);
         Route::patch('/me/preferences', [\App\Http\Controllers\Api\M22AccountController::class,'savePreferences'])->middleware('throttle:20,1');
         Route::get('/me/export', [\App\Http\Controllers\Api\M22AccountController::class,'export'])->middleware('throttle:5,1');
