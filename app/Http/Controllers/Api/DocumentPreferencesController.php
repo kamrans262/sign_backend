@@ -64,13 +64,13 @@ final class DocumentPreferencesController
         return $this->show($request);
     }
 
-    public function signature(Request $request): JsonResponse
+    private function signaturesFor(Request $request): \Illuminate\Database\Query\Builder
     {
-        $row = DB::table('user_saved_signatures')->where('user_id', $request->user()->id)->first();
-        return $this->response(['png' => $row ? Crypt::decryptString($row->encrypted_png) : null]);
+        abort_unless($request->user()?->is_active, 403);
+        return DB::table('user_signature_library')->where('user_id', $request->user()->id);
     }
 
-    public function saveSignature(Request $request): JsonResponse
+    private function encryptedPng(Request $request): string
     {
         $data = $request->validate(['png' => ['required', 'string', 'max:1398104']]);
         $png = base64_decode($data['png'], true);
@@ -79,20 +79,114 @@ final class DocumentPreferencesController
             $size[0] > 2048 || $size[1] > 2048) {
             throw ValidationException::withMessages(['png' => 'Invalid signature PNG.']);
         }
-        // Storage is separate from document signature evidence; no document is signed here.
-        DB::transaction(function () use ($request, $png): void {
-            $user = \App\Models\User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
-            abort_unless($user->is_active, 403);
-            DB::table('user_saved_signatures')->updateOrInsert(['user_id' => $user->id], [
-                'encrypted_png' => Crypt::encryptString(base64_encode($png)),
+        return Crypt::encryptString(base64_encode($png));
+    }
+
+    private function lockMember(Request $request): void
+    {
+        $user = \App\Models\User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+        abort_unless($user->is_active, 403);
+    }
+
+    // Retain the original single-signature API for older mobile builds.
+    // Its encrypted row mirrors the default; library rows are authoritative.
+    private function syncDefault(Request $request): void
+    {
+        $row = $this->signaturesFor($request)->where('is_default', true)->first();
+        if (!$row) {
+            $row = $this->signaturesFor($request)->orderBy('id')->first();
+            if ($row) {
+                $this->signaturesFor($request)->where('id', $row->id)->update(['is_default' => true]);
+            }
+        }
+        if ($row) {
+            DB::table('user_saved_signatures')->updateOrInsert(
+                ['user_id' => $request->user()->id], ['encrypted_png' => $row->encrypted_png]);
+        } else {
+            DB::table('user_saved_signatures')->where('user_id', $request->user()->id)->delete();
+        }
+    }
+
+    public function signatures(Request $request): JsonResponse
+    {
+        $rows = $this->signaturesFor($request)->orderByDesc('is_default')->orderBy('id')->get();
+        return $this->response(['signatures' => $rows->map(fn ($row) => [
+            'id' => (int) $row->id, 'is_default' => (bool) $row->is_default,
+            'png' => Crypt::decryptString($row->encrypted_png),
+        ])->values()->all()]);
+    }
+
+    public function addSignature(Request $request): JsonResponse
+    {
+        $encrypted = $this->encryptedPng($request);
+        DB::transaction(function () use ($request, $encrypted): void {
+            $this->lockMember($request);
+            $count = $this->signaturesFor($request)->count();
+            if ($count >= 10) {
+                throw ValidationException::withMessages(['png' => 'A maximum of 10 saved signatures is allowed.']);
+            }
+            DB::table('user_signature_library')->insert([
+                'user_id' => $request->user()->id, 'encrypted_png' => $encrypted,
+                'is_default' => $count === 0,
             ]);
+            $this->syncDefault($request);
+        });
+        return $this->signatures($request);
+    }
+
+    public function makeDefault(Request $request, int $signature): JsonResponse
+    {
+        DB::transaction(function () use ($request, $signature): void {
+            $this->lockMember($request);
+            abort_unless($this->signaturesFor($request)->where('id', $signature)->exists(), 404);
+            $this->signaturesFor($request)->update(['is_default' => false]);
+            $this->signaturesFor($request)->where('id', $signature)->update(['is_default' => true]);
+            $this->syncDefault($request);
+        });
+        return $this->signatures($request);
+    }
+
+    public function removeSignature(Request $request, int $signature): JsonResponse
+    {
+        DB::transaction(function () use ($request, $signature): void {
+            $this->lockMember($request);
+            abort_unless($this->signaturesFor($request)->where('id', $signature)->delete() === 1, 404);
+            $this->syncDefault($request);
+        });
+        return $this->signatures($request);
+    }
+
+    public function signature(Request $request): JsonResponse
+    {
+        $row = $this->signaturesFor($request)->where('is_default', true)->first();
+        return $this->response(['png' => $row ? Crypt::decryptString($row->encrypted_png) : null]);
+    }
+
+    public function saveSignature(Request $request): JsonResponse
+    {
+        $encrypted = $this->encryptedPng($request);
+        DB::transaction(function () use ($request, $encrypted): void {
+            $this->lockMember($request);
+            $row = $this->signaturesFor($request)->where('is_default', true)->first();
+            if ($row) {
+                $this->signaturesFor($request)->where('id', $row->id)->update(['encrypted_png' => $encrypted]);
+            } else {
+                DB::table('user_signature_library')->insert([
+                    'user_id' => $request->user()->id, 'encrypted_png' => $encrypted, 'is_default' => true,
+                ]);
+            }
+            $this->syncDefault($request);
         });
         return $this->signature($request);
     }
 
     public function deleteSignature(Request $request): JsonResponse
     {
-        DB::table('user_saved_signatures')->where('user_id', $request->user()->id)->delete();
-        return $this->response(['png' => null]);
+        DB::transaction(function () use ($request): void {
+            $this->lockMember($request);
+            $this->signaturesFor($request)->where('is_default', true)->delete();
+            $this->syncDefault($request);
+        });
+        return $this->signature($request);
     }
 }

@@ -47,6 +47,7 @@ final class AccountErasureService
             );
             DB::table('m22_support_tickets')->where('user_id', $locked->id)->delete();
             DB::table('m22_user_preferences')->where('user_id', $locked->id)->delete();
+            DB::table('user_signature_library')->where('user_id', $locked->id)->delete();
             DB::table('user_saved_signatures')->where('user_id', $locked->id)->delete();
             DB::table('m22_email_change_challenges')->where('user_id', $locked->id)->delete();
             DB::table('m24_two_factor_login_challenges')->where('user_id', $locked->id)->delete();
