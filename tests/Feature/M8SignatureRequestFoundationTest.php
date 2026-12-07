@@ -191,6 +191,49 @@ class M8SignatureRequestFoundationTest extends TestCase
         $this->assertDatabaseCount('signature_requests',1);
     }
 
+    public function test_customer_only_request_can_be_replaced_only_with_verified_business_signature(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$client] = $this->tenant();
+        $quote = $this->approvedQuote($client);
+        [$old,$oldLink] = $this->createRequest($quote);
+        $base = ['signer_name'=>'Signing Customer','signer_email'=>'customer@example.test','delivery'=>'link'];
+        $this->postJson('/api/v1/quotes/'.$quote->id.'/signature-requests',
+            $base + ['replace_request_id'=>$old])->assertStatus(409);
+        $this->assertDatabaseHas('signature_requests',['id'=>$old,'status'=>'ready']);
+        $context = $this->getJson('/api/v1/quotes/'.$quote->id.'/business-signature-context')
+            ->assertOk()->json('data.context');
+        $chunk = static fn ($name,$data) => pack('N',strlen($data)).$name.$data.pack('N',crc32($name.$data));
+        $raw = '';
+        for ($y=0;$y<100;$y++) {
+            $raw .= "\x00";
+            for ($x=0;$x<300;$x++) {
+                $raw .= ($x>20 && $x<280 && abs($y-(30+$x/9))<2) ? "\x12\x25\x36" : "\xFF\xFF\xFF";
+            }
+        }
+        $png = "\x89PNG\r\n\x1a\n".$chunk('IHDR',pack('NNCCCCC',300,100,8,2,0,0,0)).
+            $chunk('IDAT',gzcompress($raw)).$chunk('IEND','');
+        $business = [
+            'business_authorization'=>$context['authorization'],
+            'business_signature_png_base64'=>base64_encode($png),
+            'business_signature_method'=>'draw','business_consent_accepted'=>true,
+        ];
+        $this->postJson('/api/v1/quotes/'.$quote->id.'/signature-requests',
+            $base + $business + ['replace_request_id'=>$old+999])->assertStatus(409);
+        $this->assertDatabaseHas('signature_requests',['id'=>$old,'status'=>'ready']);
+        $new = $this->postJson('/api/v1/quotes/'.$quote->id.'/signature-requests',
+            $base + $business + ['replace_request_id'=>$old])->assertCreated()
+            ->assertJsonPath('data.request.business_signer_name',$owner->name);
+        $id = $new->json('data.request.id');
+        $this->assertNotSame($old,$id);
+        $this->assertDatabaseHas('signature_requests',['id'=>$old,'status'=>'revoked']);
+        $this->assertDatabaseHas('signature_requests',['id'=>$id,'status'=>'ready',
+            'business_signature_sha256'=>hash('sha256',$png)]);
+        $this->getJson('/api/public/signing/'.self::token($oldLink))->assertStatus(410);
+        $this->getJson('/api/public/signing/'.self::token($new->json('data.secure_link')))->assertOk();
+        $this->assertDatabaseCount('signed_document_artifacts',0);
+    }
+
     public function test_reopening_request_can_rotate_copy_link_without_faking_delivery(): void
     {
         Storage::fake('local');

@@ -157,6 +157,7 @@ final class SignatureRequestController extends Controller
             'delivery' => ['required', Rule::in(['link','email'])],
             'message' => ['nullable','string','max:2000'],
             'attach_pdf' => ['nullable','boolean'],
+            'replace_request_id' => ['nullable','integer','min:1'],
             'business_authorization' => ['nullable','string','max:4096'],
             'business_signature_png_base64' => ['required_with:business_authorization','string','max:410000'],
             'business_signature_method' => ['required_with:business_authorization', Rule::in(['draw','type','upload'])],
@@ -216,13 +217,31 @@ final class SignatureRequestController extends Controller
                     mb_strtolower(trim($data['signer_email']))) {
                 abort(422, 'Signer email must match the approved customer record.');
             }
-            abort_if(Signing::query()->where('service_quote_id',$source->id)
-                ->where('status','signed')->exists(),409,
+            // Lock existing request rows before deciding whether replacement is safe.
+            // Customer completion takes the same row lock; it cannot race a revocation.
+            $requests = Signing::query()->where('company_id', $company->id)
+                ->where('service_quote_id', $source->id)
+                ->whereIn('status', ['ready','sent','viewed','signed'])
+                ->lockForUpdate()->get();
+            abort_if($requests->contains(fn ($row) => $row->status === 'signed'), 409,
                 'This approved quote has already been signed.');
-            $active = Signing::query()->where('service_quote_id', $source->id)
-                ->whereIn('status', ['ready','sent','viewed'])
-                ->where('expires_at','>',now())->exists();
-            abort_if($active, 409, 'An active signing request already exists for this quote.');
+            $active = $requests->filter(fn ($row) => $row->expires_at->isFuture());
+            $replaceId = $data['replace_request_id'] ?? null;
+            if ($replaceId !== null) {
+                $previous = $active->first();
+                abort_unless($business !== null && $active->count() === 1 &&
+                    $previous !== null && (int) $previous->id === (int) $replaceId &&
+                    $previous->mode === 'remote' && $previous->business_signed_at === null &&
+                    $previous->business_signature_path === null && !$previous->artifact()->exists(),
+                    409, 'The original signing request changed. Reload before replacing it.');
+                $previous->update(['status'=>'revoked','revoked_at'=>now()]);
+                $this->workflow->event($previous, 'request_revoked', $request, $request->user()->id,
+                    ['reason'=>'replace_with_business_signature']);
+                AuditLogger::record('mobile.signature.revoked', $request->user(),
+                    $previous, $company, metadata:['reason'=>'replace_with_business_signature'], request:$request);
+            } else {
+                abort_if($active->isNotEmpty(), 409, 'An active signing request already exists for this quote.');
+            }
             $item = Signing::create([
                 'company_id' => $company->id,
                 'service_quote_id' => $source->id,
