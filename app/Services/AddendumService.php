@@ -68,7 +68,7 @@ final class AddendumService
         ];
     }
 
-    public function payload(Addendum $item): array
+    public function payload(Addendum $item, bool $includePhotos = false): array
     {
         return [
             'id'=>$item->id, 'company_id'=>$item->company_id,
@@ -83,6 +83,7 @@ final class AddendumService
             'effective_date'=>$item->effective_date?->format('Y-m-d'),
             'additional_work'=>$item->additional_work ?? '',
             'quantity'=>$item->quantity,
+            ...($includePhotos ? ['photos'=>$item->photos ?? []] : []),
             'unit_price_minor'=>$item->unit_price_minor,
             'vat_basis_points'=>$item->vat_basis_points,
             'subtotal_minor'=>$item->subtotal_minor,'vat_minor'=>$item->vat_minor,
@@ -115,7 +116,7 @@ final class AddendumService
         DB::table('addendum_revisions')->insert([
             'addendum_id'=>$item->id,'company_id'=>$item->company_id,
             'revision'=>$item->revision,
-            'snapshot'=>json_encode($this->payload($item),JSON_THROW_ON_ERROR),
+            'snapshot'=>json_encode($this->payload($item, true),JSON_THROW_ON_ERROR),
             'actor_user_id'=>$actor,'created_at'=>now(),
         ]);
     }

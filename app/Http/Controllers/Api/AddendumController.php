@@ -40,6 +40,8 @@ final class AddendumController extends Controller
             'quantity'=>['nullable','integer','between:1,100000'],
             'unit_price_minor'=>['nullable','integer','between:1,100000000000'],
             'vat_basis_points'=>['required','integer','between:0,10000'],
+            'photos'=>['sometimes','array','max:12'],
+            'photos.*'=>['required','string','max:341336'],
             'source_document_id'=>['prohibited'],
             'expected_revision'=>$create ? ['prohibited'] : ['required','integer','min:1'],
         ]);
@@ -48,6 +50,20 @@ final class AddendumController extends Controller
     private static function editable(array $data): array
     {
         $price=AddendumService::amounts($data);
+        if (array_key_exists('photos', $data)) {
+            $bytesTotal = 0;
+            foreach ($data['photos'] as $encoded) {
+                $bytes = base64_decode($encoded, true);
+                $info = is_string($bytes) ? @getimagesizefromstring($bytes) : false;
+                abort_unless($info && in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)
+                    && strlen($bytes) <= 256000 && $info[0] > 0 && $info[1] > 0
+                    && $info[0] <= 2000 && $info[1] <= 2000, 422,
+                    'Use JPEG or PNG photos under 250 KB and 2000 pixels per side.');
+                $bytesTotal += strlen($bytes);
+            }
+            abort_if($bytesTotal > 1500000, 422, 'An addendum supports up to 12 photos and 1.5 MB of images.');
+            $price['photos'] = array_values($data['photos']);
+        }
         return array_merge($price,[
             'title'=>trim($data['title']),
             'change_description'=>trim($data['change_description']),
@@ -81,7 +97,7 @@ final class AddendumController extends Controller
     {
         $item=$this->service->scoped($this->company($request)->id,$addendum);
         return response()->json(['data'=>[
-            'addendum'=>$this->service->payload($item),
+            'addendum'=>$this->service->payload($item, true),
             'history'=>$this->service->history($item),
             'requests'=>$item->signingRequests->map(fn (AddendumSigningRequest $s)=>
                 $this->requestPayload($s))->all(),
@@ -132,7 +148,7 @@ final class AddendumController extends Controller
                 $company,request:$request);
             return $item;
         });
-        return response()->json(['data'=>['addendum'=>$this->service->payload($item)]],
+        return response()->json(['data'=>['addendum'=>$this->service->payload($item, true)]],
             201,['Cache-Control'=>'private, no-store']);
     }
 
@@ -160,7 +176,7 @@ final class AddendumController extends Controller
                 $company,request:$request);
             return $item;
         });
-        return response()->json(['data'=>['addendum'=>$this->service->payload($item)]],
+        return response()->json(['data'=>['addendum'=>$this->service->payload($item, true)]],
             200,['Cache-Control'=>'private, no-store']);
     }
 
@@ -196,7 +212,7 @@ final class AddendumController extends Controller
                 $company,metadata:['revision'=>$item->revision],request:$request);
             return $item;
         });
-        return response()->json(['data'=>['addendum'=>$this->service->payload($item)]],
+        return response()->json(['data'=>['addendum'=>$this->service->payload($item, true)]],
             200,['Cache-Control'=>'private, no-store']);
     }
 

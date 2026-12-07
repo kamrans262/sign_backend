@@ -155,12 +155,17 @@ final class M10AddendaManagementTest extends TestCase
         unset($update['source_signed_artifact_id']);
         $update['expected_revision']=1;
         $update['quantity']=2;
+        $photo=base64_encode($this->signaturePng());
+        $this->patchJson('/api/v1/addenda/'.$id,[...$update,'photos'=>['invalid']])->assertStatus(422);
+        $update['photos']=[$photo];
         $this->patchJson('/api/v1/addenda/'.$id,[
             ...$update,'expected_revision'=>2,
         ])->assertStatus(409);
         $this->patchJson('/api/v1/addenda/'.$id,$update)->assertOk()
             ->assertJsonPath('data.addendum.revision',2)
-            ->assertJsonPath('data.addendum.total_minor',21620);
+            ->assertJsonPath('data.addendum.total_minor',21620)
+            ->assertJsonPath('data.addendum.photos.0',$photo);
+        $this->getJson('/api/v1/addenda/'.$id)->assertOk()->assertJsonPath('data.addendum.photos.0',$photo);
         $this->postJson('/api/v1/addenda/'.$id.'/approve',[
             'confirmed'=>true,'expected_revision'=>1,
         ])->assertStatus(409);
@@ -184,6 +189,8 @@ final class M10AddendaManagementTest extends TestCase
         $this->assertStringContainsString('Subtotal', $pageText);
         $this->assertStringContainsString('Total', $pageText);
         $this->assertStringContainsString('Customer Signature', $pageText);
+        $this->assertStringContainsString('Attached Photos', $pageText);
+        $this->assertStringContainsString('/Subtype /Image', $frozen);
         $this->assertStringContainsString('Original Signed Document', $pageText);
         $this->assertStringContainsString('Original SHA-256', $pageText);
         $this->assertStringContainsString('General Terms', $pageText);

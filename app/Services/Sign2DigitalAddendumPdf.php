@@ -264,6 +264,44 @@ final class Sign2DigitalAddendumPdf extends Fpdi
         $this->SetY($y + 9);
     }
 
+    private function photos(Addendum $item): void
+    {
+        $photos = $item->photos ?? [];
+        if ($photos === []) return;
+        $this->ensureSpace(50);
+        $this->Ln(5);
+        $this->ink();
+        $this->SetFont('Helvetica', 'B', 11);
+        $this->Cell(self::WIDTH, 7, $this->t('Attached Photos'), 0, 1);
+        foreach (array_chunk($photos, 3) as $row) {
+            $this->ensureSpace(43);
+            $y = $this->GetY();
+            foreach ($row as $index => $encoded) {
+                $bytes = base64_decode($encoded, true);
+                $info = is_string($bytes) ? @getimagesizefromstring($bytes) : false;
+                if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+                    throw new \RuntimeException('Invalid stored addendum photo.');
+                }
+                $file = tempnam(sys_get_temp_dir(), 's2d-add-');
+                if ($file === false) throw new \RuntimeException('Cannot prepare addendum photo.');
+                try {
+                    if (file_put_contents($file, $bytes) !== strlen($bytes)) {
+                        throw new \RuntimeException('Cannot prepare addendum photo.');
+                    }
+                    $ratio = $info[0] / $info[1];
+                    $w = min(57, 39 * $ratio);
+                    $h = $w / $ratio;
+                    $x = self::LEFT + $index * 62 + (57 - $w) / 2;
+                    $this->Image($file, $x, $y + (39 - $h) / 2, $w, $h,
+                        $info[2] === IMAGETYPE_JPEG ? 'JPG' : 'PNG');
+                } finally {
+                    @unlink($file);
+                }
+            }
+            $this->SetY($y + 43);
+        }
+    }
+
     private function signatures(): void
     {
         $this->ensureSpace(49);
@@ -339,6 +377,7 @@ final class Sign2DigitalAddendumPdf extends Fpdi
             self::money((int) $item->vat_minor, $currency)
         );
         $this->totalRow($this->t('Total'), self::money((int) $item->total_minor, $currency), true);
+        $this->photos($item);
         $this->signatures();
         $this->sourceCard($item, $quote);
         $this->prose($this->t('General Terms & Conditions'),
