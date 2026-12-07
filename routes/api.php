@@ -313,6 +313,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
             Route::get('/quotes/{quote}/approved-pdf', [\App\Http\Controllers\Api\ServiceQuoteController::class,'approvedPdf'])->whereNumber('quote');
         });
         Route::middleware(['company.access','company.permission:quotes.write'])->group(function (): void {
+            Route::get('/quotes/next-number', [\App\Http\Controllers\Api\ServiceQuoteController::class,'nextNumber'])->middleware('throttle:60,1');
             Route::post('/quotes', [\App\Http\Controllers\Api\ServiceQuoteController::class,'store']);
             Route::patch('/quotes/{quote}', [\App\Http\Controllers\Api\ServiceQuoteController::class,'update'])->whereNumber('quote');
             Route::post('/quotes/{quote}/approve', [\App\Http\Controllers\Api\ServiceQuoteController::class,'approve'])->whereNumber('quote');

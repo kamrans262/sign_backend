@@ -82,10 +82,17 @@ class DocumentNumberingSequenceTest extends TestCase
                 'quantity'=>1,'unit_price_minor'=>2500,
             ]],
         ];
+        $this->getJson('/api/v1/quotes/next-number')->assertOk()
+            ->assertJsonPath('data.number','Q-001')->assertJsonPath('data.provisional',true);
+        $this->getJson('/api/v1/quotes/next-number')->assertOk()->assertJsonPath('data.number','Q-001');
+        $this->assertDatabaseMissing('company_document_sequences',[
+            'company_id'=>$company->id,'document_type'=>'quote',
+        ]);
         $first = $this->postJson('/api/v1/quotes',$payload)
             ->assertCreated()->assertJsonPath('data.quote.reference_number','Q-001')
             ->assertJsonPath('data.quote.quote_number','Q-001')
             ->json('data.quote');
+        $this->getJson('/api/v1/quotes/next-number')->assertOk()->assertJsonPath('data.number','Q-002');
         $payload['quote_number']='Q-999';
         $second = $this->postJson('/api/v1/quotes',$payload)
             ->assertCreated()->assertJsonPath('data.quote.reference_number','Q-002')
@@ -108,6 +115,7 @@ class DocumentNumberingSequenceTest extends TestCase
         ]);
         Sanctum::actingAs($otherOwner);
         $this->withHeader('X-Company-Id',(string)$otherCompany->id);
+        $this->getJson('/api/v1/quotes/next-number')->assertOk()->assertJsonPath('data.number','Q-001');
         $payload['client_id']=$otherClient->id;
         $this->postJson('/api/v1/quotes',$payload)->assertCreated()
             ->assertJsonPath('data.quote.reference_number','Q-001');

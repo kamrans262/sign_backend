@@ -58,6 +58,24 @@ final class CompanyDocumentNumberService
         return $number;
     }
 
+    /** Advisory number for an unsaved form. Never reserves or increments a counter. */
+    public function preview(int $companyId, string $kind): string
+    {
+        $spec = self::KINDS[$kind] ?? null;
+        if ($spec === null || $companyId < 1) {
+            throw new LogicException('Unknown document type or company.');
+        }
+        [$prefix, $table, $field] = $spec;
+        $last = DB::table('company_document_sequences')
+            ->where('company_id', $companyId)->where('document_type', $kind)
+            ->value('last_number');
+        $next = ($last === null ? $this->maxExisting($companyId, $table, $field, $prefix) : (int)$last) + 1;
+        do {
+            $number = $prefix.'-'.str_pad((string)$next++, 3, '0', STR_PAD_LEFT);
+        } while ($this->exists($companyId, $table, $field, $number, $kind));
+        return $number;
+    }
+
     private function maxExisting(int $companyId, string $table, string $field,
         string $prefix): int
     {

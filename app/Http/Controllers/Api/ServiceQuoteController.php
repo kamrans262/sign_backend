@@ -26,6 +26,17 @@ class ServiceQuoteController extends Controller
         return $company;
     }
 
+    public function nextNumber(Request $request): JsonResponse
+    {
+        $number = app(\App\Services\CompanyDocumentNumberService::class)
+            ->preview((int)$this->company($request)->id, 'quote');
+        return response()->json(['data' => [
+            'company_id' => $this->company($request)->id,
+            'number' => $number,
+            'provisional' => true,
+        ]], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
     private function scoped(Request $request, int $id): ServiceQuote
     {
         return ServiceQuote::query()->where('company_id', $this->company($request)->id)
