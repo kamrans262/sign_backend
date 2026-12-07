@@ -71,8 +71,13 @@ final class M20FcmClient
                         'fid' => $fid,
                         'notification' => ['title' => $title, 'body' => $body],
                         'data' => array_map('strval', $data),
-                        'android' => ['priority' => 'high'],
-                        'apns' => ['payload' => ['aps' => ['content-available' => 1]]],
+                        'android' => ['priority' => 'high', 'notification' => [
+                            'channel_id' => 'sign2digital_alerts', 'sound' => 'default',
+                            'default_sound' => true,
+                        ]],
+                        'apns' => ['payload' => ['aps' => [
+                            'content-available' => 1, 'sound' => 'default',
+                        ]]],
                     ],
                 ]);
             if ($response->successful()) {

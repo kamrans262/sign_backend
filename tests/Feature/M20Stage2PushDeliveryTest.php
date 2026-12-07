@@ -125,6 +125,9 @@ final class M20Stage2PushDeliveryTest extends TestCase
         Http::assertSent(fn ($request) =>
             str_contains($request->url(), 'messages:send')
             && $request['message']['notification']['title'] === 'Sign2Digital reminder'
+            && $request['message']['android']['notification']['channel_id'] === 'sign2digital_alerts'
+            && $request['message']['android']['notification']['default_sound'] === true
+            && $request['message']['apns']['payload']['aps']['sound'] === 'default'
             && $request['message']['fid'] === str_repeat('fcm-token-', 12)
             && $request['message']['data']['company_id'] === (string) $company->id
             && !str_contains(json_encode($request->data()), 'PRIVATE BANK PIN'));
