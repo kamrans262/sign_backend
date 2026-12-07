@@ -189,6 +189,7 @@ class M8SigningCompletionTest extends TestCase
             'company_id'=>$company->id,'client_id'=>$client->id,
             'reference_number'=>'J-LINK-001','title'=>'Linked renovation',
             'description'=>'Link the signed quotation to the renovation job.',
+            'start_date'=>'2026-11-04','due_date'=>'2026-11-30',
             'category'=>'active','stage'=>'planning','created_by'=>$user->id,
         ]);
         $key = 'signed-'.$artifact->id;
