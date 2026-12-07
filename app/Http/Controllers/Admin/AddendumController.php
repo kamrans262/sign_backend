@@ -67,6 +67,7 @@ final class AddendumController extends Controller
         $item=Addendum::findOrFail($addendum);
         abort_unless($item->status==='draft',409,
             'Approved or signed addenda cannot be edited.');
+        abort_if($item->work_items !== null,409,'Edit structured work items in the mobile app.');
         return view('admin.addenda.form',[
             'addendum'=>$item,'companies'=>Company::where('status','active')
                 ->orderBy('name')->get(['id','name']),
@@ -157,6 +158,7 @@ final class AddendumController extends Controller
             abort_if(Addendum::where('company_id',$item->company_id)
                 ->where('number',$values['number'])->where('id','!=',$item->id)
                 ->exists(),409,'This addendum number is in use.');
+            abort_if($item->work_items !== null,409,'Edit structured work items in the mobile app.');
             $item->update(array_merge($values,[
                 'revision'=>$item->revision+1,'updated_by'=>$request->user()->id,
             ]));

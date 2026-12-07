@@ -46,6 +46,32 @@ final class AddendumService
         $price = $data['unit_price_minor'] ?? null;
         $vat = (int)($data['vat_basis_points'] ?? 0);
         abort_unless($vat >= 0 && $vat <= 10000,422,'VAT must be between 0% and 100%.');
+        if (array_key_exists('items', $data)) {
+            $items = [];
+            $subtotal = 0;
+            foreach ($data['items'] as $row) {
+                $title = trim($row['title']);
+                $description = trim($row['description'] ?? '');
+                abort_if($title === '',422,'Item title is required.');
+                $qty = (int)$row['quantity'];
+                $unit = (int)$row['unit_price_minor'];
+                abort_unless($qty >= 1 && $qty <= 100000 && $unit >= 0 && $unit <= 100000000000,422);
+                $subtotal += $qty * $unit;
+                abort_if($subtotal > 10000000000000,422,'Addendum total exceeds the supported range.');
+                $items[] = [
+                    'title'=>$title,'description'=>$description,'quantity'=>$qty,
+                    'unit_price_minor'=>$unit,'photos'=>array_values($row['photos'] ?? []),
+                ];
+            }
+            $tax = intdiv($subtotal * $vat + 5000, 10000);
+            return [
+                'work_items'=>$items,
+                'additional_work'=>count($items) === 1 ? $items[0]['title'] : null,
+                'quantity'=>count($items) === 1 ? $items[0]['quantity'] : null,
+                'unit_price_minor'=>count($items) === 1 ? $items[0]['unit_price_minor'] : null,
+                'vat_basis_points'=>$vat,'subtotal_minor'=>$subtotal,'vat_minor'=>$tax,'total_minor'=>$subtotal+$tax,
+            ];
+        }
         if ($work === '' && ($quantity !== null || $price !== null)) {
             abort(422,'Describe the additional work before assigning a price.');
         }
@@ -83,7 +109,7 @@ final class AddendumService
             'effective_date'=>$item->effective_date?->format('Y-m-d'),
             'additional_work'=>$item->additional_work ?? '',
             'quantity'=>$item->quantity,
-            ...($includePhotos ? ['photos'=>$item->photos ?? []] : []),
+            ...($includePhotos ? ['photos'=>$item->photos ?? [], 'items'=>$item->work_items] : []),
             'unit_price_minor'=>$item->unit_price_minor,
             'vat_basis_points'=>$item->vat_basis_points,
             'subtotal_minor'=>$item->subtotal_minor,'vat_minor'=>$item->vat_minor,

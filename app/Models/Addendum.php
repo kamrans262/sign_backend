@@ -11,13 +11,14 @@ final class Addendum extends Model
     protected $table = 'addenda';
     protected $guarded = [];
 
-    protected $hidden = ['approved_pdf_path', 'signed_pdf_path', 'photos'];
+    protected $hidden = ['approved_pdf_path', 'signed_pdf_path', 'photos', 'work_items'];
 
     protected function casts(): array
     {
         return [
             'effective_date' => 'date:Y-m-d',
             'photos' => 'array',
+            'work_items' => 'array',
             'approved_at' => 'datetime',
             'signed_at' => 'datetime',
         ];

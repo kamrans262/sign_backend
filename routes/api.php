@@ -499,6 +499,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
         // M10: signed-source addenda are separate from M7/M8 original artifacts.
         Route::middleware(['company.access','company.permission:documents.read'])->group(function (): void {
             Route::get('/addenda', [\App\Http\Controllers\Api\AddendumController::class,'index']);
+            Route::get('/addenda/next-number', [\App\Http\Controllers\Api\AddendumController::class,'nextNumber'])->middleware('throttle:60,1');
             Route::get('/addenda/{addendum}', [\App\Http\Controllers\Api\AddendumController::class,'show'])->whereNumber('addendum');
             Route::get('/addenda/{addendum}/history', [\App\Http\Controllers\Api\AddendumController::class,'history'])->whereNumber('addendum');
             Route::get('/addenda/{addendum}/pdf', [\App\Http\Controllers\Api\AddendumController::class,'pdf'])

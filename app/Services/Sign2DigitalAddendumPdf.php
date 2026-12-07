@@ -200,8 +200,24 @@ final class Sign2DigitalAddendumPdf extends Fpdi
     private function itemTable(Addendum $item): void
     {
         $this->tableHeader();
+        $items = $item->work_items;
+        if ($items === null || $items === []) {
+            $items = [[
+                'title'=>(string)($item->additional_work ?? ''),
+                'description'=>'','quantity'=>$item->quantity,
+                'unit_price_minor'=>$item->unit_price_minor,
+            ]];
+        }
+        foreach ($items as $row) {
+            $this->itemRow($row, (string)$item->currency);
+        }
+        $this->Ln(4);
+    }
+
+    private function itemRow(array $row, string $currency): void
+    {
         $this->SetFont('Helvetica', '', 10);
-        $description = trim((string) ($item->additional_work ?? ''));
+        $description = trim($row['title']."\n".($row['description'] ?? ''));
         $rows = $this->lines($description === '' ? 'No priced additional work' : $description, 72);
         $first = true;
         while ($rows !== []) {
@@ -231,17 +247,16 @@ final class Sign2DigitalAddendumPdf extends Fpdi
             if ($first) {
                 $this->grey();
                 $this->SetXY(self::LEFT + 78.5, $y + 3);
-                $this->Cell(19, 6, $item->quantity === null ? '-' : (string) $item->quantity, 0, 0, 'C');
-                $unitPrice = $item->unit_price_minor === null
-                    ? '-' : self::money((int) $item->unit_price_minor, (string) $item->currency);
+                $this->Cell(19, 6, $row['quantity'] === null ? '-' : (string) $row['quantity'], 0, 0, 'C');
+                $unitPrice = $row['unit_price_minor'] === null
+                    ? '-' : self::money((int) $row['unit_price_minor'], $currency);
                 $this->Cell(42.85, 6, $unitPrice, 0, 0, 'C');
                 $this->ink();
-                $this->Cell(39.85, 6, self::money((int) $item->subtotal_minor, (string) $item->currency), 0, 0, 'R');
+                $this->Cell(39.85, 6, self::money((int)$row['quantity'] * (int)$row['unit_price_minor'], $currency), 0, 0, 'R');
             }
             $first = false;
             $this->SetY($y + $rowHeight);
         }
-        $this->Ln(4);
     }
 
     private function totalRow(string $label, string $amount, bool $total = false): void

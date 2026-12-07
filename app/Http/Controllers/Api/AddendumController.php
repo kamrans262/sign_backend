@@ -40,6 +40,14 @@ final class AddendumController extends Controller
             'quantity'=>['nullable','integer','between:1,100000'],
             'unit_price_minor'=>['nullable','integer','between:1,100000000000'],
             'vat_basis_points'=>['required','integer','between:0,10000'],
+            'items'=>['sometimes','array','max:50'],
+            'items.*'=>['array:title,description,quantity,unit_price_minor,photos'],
+            'items.*.title'=>['required','string','max:255'],
+            'items.*.description'=>['nullable','string','max:10000'],
+            'items.*.quantity'=>['required','integer','between:1,100000'],
+            'items.*.unit_price_minor'=>['required','integer','between:0,100000000000'],
+            'items.*.photos'=>['sometimes','array','max:12'],
+            'items.*.photos.*'=>['required','string','max:341336'],
             'photos'=>['sometimes','array','max:12'],
             'photos.*'=>['required','string','max:341336'],
             'source_document_id'=>['prohibited'],
@@ -50,7 +58,11 @@ final class AddendumController extends Controller
     private static function editable(array $data): array
     {
         $price=AddendumService::amounts($data);
+        if (array_key_exists('items', $data)) {
+            $data['photos'] = array_merge(...array_map(fn ($row) => $row['photos'] ?? [], $data['items']));
+        }
         if (array_key_exists('photos', $data)) {
+            abort_if(count($data['photos']) > 12,422,'An addendum supports up to 12 photos.');
             $bytesTotal = 0;
             foreach ($data['photos'] as $encoded) {
                 $bytes = base64_decode($encoded, true);
@@ -69,6 +81,16 @@ final class AddendumController extends Controller
             'change_description'=>trim($data['change_description']),
             'effective_date'=>$data['effective_date'],
         ]);
+    }
+
+    public function nextNumber(Request $request): JsonResponse
+    {
+        $company = $this->company($request);
+        return response()->json(['data'=>[
+            'company_id'=>$company->id,
+            'number'=>app(\App\Services\CompanyDocumentNumberService::class)->preview((int)$company->id,'addendum'),
+            'provisional'=>true,
+        ]],200,['Cache-Control'=>'private, no-store']);
     }
 
     public function index(Request $request): JsonResponse
@@ -123,6 +145,11 @@ final class AddendumController extends Controller
         abort_if($values['title']==='' ||
             $values['change_description']==='',422,'Complete the addendum fields.');
         $item=DB::transaction(function () use ($company,$fields,$values,$request) {
+            if (array_key_exists('items', $fields)) {
+                $default = DB::table('company_document_preferences')->where('company_id',$company->id)->value('vat_basis_points');
+                abort_unless($default !== null && (int)$default === (int)$fields['vat_basis_points'],422,
+                    'Set or refresh the default VAT in App Settings.');
+            }
             $source=$this->service->source($company->id,(int)$fields['source_signed_artifact_id']);
             $quote=$source->request->quote;
             $values['number']=app(\App\Services\CompanyDocumentNumberService::class)
@@ -167,6 +194,12 @@ final class AddendumController extends Controller
             abort_unless((int)$item->revision===(int)$fields['expected_revision'],409,
                 'Addendum changed elsewhere. Reload first.');
 
+            abort_if($item->work_items !== null && !array_key_exists('items',$fields),409,
+                'Update the app to edit this addendum.');
+            if (array_key_exists('items',$fields)) {
+                abort_unless((int)$item->vat_basis_points === (int)$fields['vat_basis_points'],422,
+                    'The existing addendum VAT must be preserved.');
+            }
             $item->update(array_merge($values,[
                 'revision'=>$item->revision+1,'updated_by'=>$request->user()->id,
             ]));
