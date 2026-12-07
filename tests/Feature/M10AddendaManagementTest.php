@@ -144,6 +144,50 @@ final class M10AddendaManagementTest extends TestCase
         $this->assertSame($signed,Storage::disk('local')->get($artifact->signed_pdf_path));
     }
 
+    public function test_structured_work_items_use_company_vat_and_preserve_frozen_pdf(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$client]=$this->tenant();
+        [$artifact,$original]=$this->signedOriginal($company,$client);
+        \Illuminate\Support\Facades\DB::table('company_document_preferences')->insert([
+            'company_id'=>$company->id,'vat_basis_points'=>810,'texts'=>'{}',
+        ]);
+        $this->getJson('/api/v1/addenda/next-number')->assertOk()
+            ->assertJsonPath('data.number','ADD-001')->assertJsonPath('data.provisional',true);
+        $photo=base64_encode($this->signaturePng());
+        $body=array_diff_key($this->body($artifact->id),array_flip(['additional_work','quantity','unit_price_minor']));
+        $body['items']=[
+            ['title'=>'Roof tiles','description'=>'Fit two tiles','quantity'=>2,'unit_price_minor'=>10000,'photos'=>[$photo]],
+            ['title'=>'Sealant','description'=>'Apply sealant','quantity'=>3,'unit_price_minor'=>5000],
+        ];
+        $this->postJson('/api/v1/addenda',[...$body,'vat_basis_points'=>0])->assertStatus(422);
+        $this->assertDatabaseCount('addenda',0);
+        $id=$this->postJson('/api/v1/addenda',$body)->assertCreated()
+            ->assertJsonPath('data.addendum.subtotal_minor',35000)
+            ->assertJsonPath('data.addendum.vat_minor',2835)
+            ->assertJsonPath('data.addendum.total_minor',37835)
+            ->assertJsonPath('data.addendum.items.0.photos.0',$photo)
+            ->assertJsonPath('data.addendum.items.1.title','Sealant')->json('data.addendum.id');
+        $this->getJson('/api/v1/addenda/'.$id)->assertOk()
+            ->assertJsonPath('data.addendum.items.1.description','Apply sealant');
+        $legacy=array_diff_key($this->body($artifact->id),['source_signed_artifact_id'=>null]);
+        $this->patchJson('/api/v1/addenda/'.$id,[...$legacy,'expected_revision'=>1])->assertStatus(409);
+        $this->postJson('/api/v1/addenda/'.$id.'/approve',['confirmed'=>true,'expected_revision'=>1])->assertOk();
+        $item=Addendum::findOrFail($id);
+        $pdf=Storage::disk('local')->get($item->approved_pdf_path);
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s',$pdf,$streams);
+        $pageText='';
+        foreach ($streams[1] as $stream) {
+            $decoded=@gzuncompress($stream);
+            if (is_string($decoded)) $pageText.=$decoded;
+        }
+        $this->assertStringContainsString('Roof tiles',$pageText);
+        $this->assertStringContainsString('Sealant',$pageText);
+        $this->assertStringContainsString('CHF 378.35',$pageText);
+        $this->assertStringContainsString('/Subtype /Image',$pdf);
+        $this->assertSame($original,Storage::disk('local')->get($artifact->signed_pdf_path));
+    }
+
     public function test_edit_is_draft_only_revision_guarded_and_approval_freezes_bytes(): void
     {
         Storage::fake('local');
