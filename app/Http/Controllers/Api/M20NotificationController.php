@@ -36,7 +36,12 @@ final class M20NotificationController extends Controller
         $page = $query->orderByDesc('id')->paginate($filters['per_page'] ?? 50);
         // Older mobile releases only understand reminder links. Keep their
         // inbox readable while exposing the new signed-quote link to updated apps.
-        $records = array_map(static function ($row) use ($filters) {
+        $locale = \App\Support\AppLocale::forRequest($request);
+        $records = array_map(static function ($row) use ($filters, $locale) {
+            // Translate known historical system copy at read time; preserve custom text and stored evidence.
+            $copy = \App\Support\NotificationLocale::copy($row->title, $row->body, $locale);
+            $row->title = $copy[0];
+            $row->body = $copy[1];
             if ($row->link_type === 'signed_quote' && !($filters['quote_links'] ?? false)) {
                 $row->link_type = null;
                 $row->link_id = null;
