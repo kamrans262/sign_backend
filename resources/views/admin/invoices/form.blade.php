@@ -29,7 +29,7 @@ $selectedAddenda=old('addenda_ids',$editing?$invoice['source_addenda_ids']:[]);
 <input type="hidden" name="request_key" value="{{ old('request_key',(string)\Illuminate\Support\Str::uuid()) }}">
 <label>Company <select name="company_id" class="input" required><option value="">Select Company</option>
 @foreach($companies as $company)<option value="{{ $company->id }}" @selected(old('company_id')==$company->id)>{{ $company->name }}</option>@endforeach</select></label>@endif
-<label>Job / Project <select class="input" name="job_id" required @disabled($editing)>
+<label>Job / Project <select class="input" name="job_id" @disabled($editing)>
 <option value="">Select Job</option>
 @foreach($jobs as $job)<option value="{{ $job->id }}" @selected(old('job_id',$invoice['job_id']??'')==$job->id)>
 {{ $job->reference_number }} · {{ $job->title }} ({{ \App\Support\AdminCompanyNames::label($job->company_id) }})</option>@endforeach
@@ -37,7 +37,7 @@ $selectedAddenda=old('addenda_ids',$editing?$invoice['source_addenda_ids']:[]);
 <label>Approved Quote (optional) <select name="quote_id" class="input" @disabled($editing)>
 <option value="">Not linked to a quote</option>
 @foreach($quotes as $quote)<option value="{{ $quote->id }}" @selected(old('quote_id',$invoice['quote_id']??'')==$quote->id)>
-{{ $quote->reference_number }} · Job #{{ $quote->service_job_id }} · {{ \App\Support\AdminCompanyNames::label($quote->company_id) }}</option>@endforeach
+{{ $quote->reference_number }} · {{ $quote->service_job_id ? 'Job #'.$quote->service_job_id : 'Standalone quotation' }} · {{ \App\Support\AdminCompanyNames::label($quote->company_id) }}</option>@endforeach
 </select>@if($editing && $invoice['quote_id'])<input type="hidden" name="quote_id" value="{{ $invoice['quote_id'] }}">@endif</label>
 <label>Signed Addenda (optional, final invoices only)
 <select class="input" name="addenda_ids[]" multiple size="5">
