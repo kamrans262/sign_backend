@@ -286,6 +286,53 @@ final class M17InvoiceManagementTest extends TestCase
             ->assertCreated()->assertJsonPath('data.invoice.quote_id',$quote);
     }
 
+    public function test_standalone_approved_quote_converts_with_additional_work_and_no_job(): void
+    {
+        [$owner,$company,$client,$job]=$this->tenant('M17 Standalone Quote');
+        $quote=DB::table('service_quotes')->insertGetId([
+            'company_id'=>$company->id,'client_id'=>$client->id,
+            'service_job_id'=>null,'reference_number'=>'Q-STANDALONE',
+            'client_name'=>$client->full_name,'client_email'=>$client->email,
+            'quote_date'=>'2026-11-05','currency'=>'CHF','status'=>'approved',
+            'source_method'=>'manual','approved_at'=>now(),'revision'=>1,
+            'vat_basis_points'=>810,'subtotal_minor'=>20000,'vat_minor'=>1620,
+            'total_minor'=>21620,'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        Storage::fake('local');
+        $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aA1sAAAAASUVORK5CYII=');
+        Storage::disk('local')->put('quotes/source.png',$png);
+        DB::table('service_quote_items')->insert([
+            'service_quote_id'=>$quote,'position'=>1,'title'=>'Original work',
+            'quantity'=>1,'unit_price_minor'=>20000,
+            'photo_paths'=>json_encode(['quotes/source.png']),
+        ]);
+        $fields=$this->fields($job,'standalone-quote-conversion');
+        $fields['job_id']=null;
+        $fields['quote_id']=$quote;
+        $fields['copy_quote_photos']=true;
+        $fields['items']=[
+            ['description'=>'Original work','quantity'=>1,'unit_price_minor'=>20000],
+            ['description'=>'Additional work','quantity'=>1,'unit_price_minor'=>5000],
+        ];
+        $id=(int)$this->postJson('/api/v1/invoices',$fields)->assertCreated()
+            ->assertJsonPath('data.invoice.job_id',null)
+            ->assertJsonPath('data.invoice.quote_id',$quote)
+            ->assertJsonPath('data.invoice.total_minor',27025)
+            ->assertJsonPath('data.invoice.deposit_paid_minor',0)->json('data.invoice.id');
+        $this->postJson('/api/v1/invoices',$fields)->assertCreated()
+            ->assertJsonPath('data.invoice.id',$id);
+        $this->getJson('/api/v1/invoices/'.$id)->assertOk()
+            ->assertJsonCount(2,'data.items')->assertJsonCount(1,'data.attachments');
+        $this->getJson('/api/v1/invoices')->assertOk()
+            ->assertJsonPath('data.records.0.id',$id);
+        $this->assertDatabaseHas('service_quotes',['id'=>$quote,'status'=>'approved',
+            'service_job_id'=>null,'total_minor'=>21620]);
+        $this->assertDatabaseCount('service_invoice_attachments',1);
+        $this->assertDatabaseCount('service_invoice_deposit_allocations',0);
+        $this->postJson('/api/v1/invoices/'.$id.'/approve',['confirm'=>true,'lock_version'=>1])
+            ->assertOk();
+    }
+
     public function test_job_sources_include_only_approved_priced_quotes_and_unpriced_work_remains_unpriced(): void
     {
         [$owner,$company,$client,$job]=$this->tenant('M17 Verified Sources');
