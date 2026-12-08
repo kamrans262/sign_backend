@@ -399,6 +399,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
             Route::patch('/invoices/{invoice}', [\App\Http\Controllers\Api\InvoiceController::class,'update'])->whereNumber('invoice');
             Route::patch('/invoices/{invoice}/job', [\App\Http\Controllers\Api\InvoiceController::class,'linkJob'])->whereNumber('invoice')->middleware('company.permission:jobs.read');
             Route::post('/invoices/{invoice}/approve', [\App\Http\Controllers\Api\InvoiceController::class,'approve'])->whereNumber('invoice')->middleware('throttle:10,1');
+            Route::get('/invoices/{invoice}/email-preview', [\App\Http\Controllers\Api\InvoiceController::class,'emailPreview'])->whereNumber('invoice');
             Route::post('/invoices/{invoice}/issue', [\App\Http\Controllers\Api\InvoiceController::class,'issue'])->whereNumber('invoice')->middleware('throttle:10,1');
             Route::post('/invoices/{invoice}/customer-link', [\App\Http\Controllers\Api\InvoiceController::class,'customerLink'])->whereNumber('invoice')->middleware('throttle:10,1');
             Route::post('/invoices/{invoice}/send', [\App\Http\Controllers\Api\InvoiceController::class,'send'])->whereNumber('invoice')->middleware('throttle:5,1');
