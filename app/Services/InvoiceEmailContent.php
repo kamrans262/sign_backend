@@ -96,8 +96,9 @@ final class InvoiceEmailContent
         // Optional placeholders represent whole localized rows, so no empty labels remain.
         $lines=[];
         foreach (preg_split('/\R/u',$template)?:[] as $line) {
-            if (preg_match('/\{(quotation|job|additional_items|items)\}/',$line,$m) && $values[$m[1]]==='') continue;
-            $lines[]=strtr($line,array_combine(array_map(fn($k)=>'{'.$k.'}',array_keys($values)),array_values($values)));
+            $rendered=strtr($line,array_combine(array_map(fn($k)=>'{'.$k.'}',array_keys($values)),array_values($values)));
+            if (trim($rendered)==='' && trim($line)!=='') continue;
+            $lines[]=$rendered;
         }
         $message=trim(implode("\n",$lines));
         // Older custom templates remain intact, with missing contextual rows appended.
