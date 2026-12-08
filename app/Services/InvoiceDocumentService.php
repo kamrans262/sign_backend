@@ -90,6 +90,7 @@ final class InvoiceDocumentService
             'source_quote_id'=>$record['quote_id'],
             'source_addenda_ids'=>$record['source_addenda_ids'],
             'items'=>$items,'deposits'=>$deposits,
+            'email_context'=>InvoiceEmailContent::sourceContext($invoice,$items),
             'photos'=>array_values(array_filter($detail['attachments'],fn($a)=>in_array($a['mime_type'],['image/jpeg','image/png'],true))),
             'notes'=>$record['notes'],'terms'=>$record['terms'],
             'approved_at'=>$invoice->approved_at,
@@ -546,6 +547,36 @@ final class InvoiceDocumentService
             preg_replace('/[^A-Za-z0-9_-]/','_', $row->invoice_number).'.pdf'];
     }
 
+    private function emailContent(Company $company, array $snapshot): array
+    {
+        $row=$this->invoices->find((int)$company->id,(int)$snapshot['invoice_id']);
+        $detail=$this->invoices->detail((int)$company->id,(int)$snapshot['invoice_id']);
+        $context=$snapshot['email_context']??InvoiceEmailContent::sourceContext($row,$snapshot['items']);
+        // A job can be linked after issue without rewriting the archived PDF.
+        if (empty($snapshot['job']) && !empty($detail['invoice']['job'])) {
+            $snapshot['job']=$detail['invoice']['job'];
+            $snapshot['job_reference']=$detail['invoice']['job_reference'];
+        }
+        $locale=\App\Support\AppLocale::normalize($snapshot['locale']??'en');
+        $prefs=DB::table('company_document_preferences')->where('company_id',$company->id)->value('texts');
+        $texts=json_decode($prefs??'{}',true)?:[];
+        $template=(string)($texts['invoice_email_message']??'');
+        if (trim($template)==='' || \App\Support\AppLocale::isLegacyInvoiceEmail($template)) {
+            $template=\App\Support\AppLocale::invoiceDefaults($locale)['invoice_email_message'];
+        }
+        return InvoiceEmailContent::render($snapshot,$context,$template,(int)$detail['invoice']['amount_due_minor']);
+    }
+
+    public function emailPreview(Request $request,Company $company,int $invoice): array
+    {
+        $this->manager($request,$company);
+        $row=$this->invoices->find((int)$company->id,$invoice);
+        abort_unless(in_array($row->status,['approved','sent'],true),409,'Invoice has not been approved.');
+        $issue=DB::table('service_invoice_issues')->where('company_id',$company->id)
+            ->where('service_invoice_id',$invoice)->where('revision',$row->revision)->first();
+        return $this->emailContent($company,$issue?$this->verifiedSnapshot($issue):$this->snapshot($row,$company));
+    }
+
     public function send(Request $request, Company $company,int $invoice): array
     {
         $this->manager($request,$company);
@@ -595,21 +626,17 @@ final class InvoiceDocumentService
         $locale=\App\Support\AppLocale::normalize($snapshot['locale']??'en');
         $filename='Sign2Digital_Invoice_'.preg_replace('/[^A-Za-z0-9_-]/','_',$number).'.pdf';
         try {
-        if ($data['mode']==='pdf' && trim((string)($data['message']??''))==='') {
-            $prefs=DB::table('company_document_preferences')->where('company_id',$company->id)->value('texts');
-            $texts=json_decode($prefs??'{}',true)?:[];
-            $template=$texts['invoice_email_message']??\App\Support\AppLocale::invoiceDefaults($locale)['invoice_email_message'];
-            $data['message']=strtr($template,['{client}'=>$snapshot['client_name'],'{number}'=>$number,
-                '{date}'=>\Illuminate\Support\Carbon::parse($snapshot['due_date'])->locale($locale)->translatedFormat('j F Y'),
-                '{amount}'=>self::money((int)$snapshot['total_minor'])]);
-        }
+            $email=$this->emailContent($company,$snapshot);
+            if ($data['mode']==='pdf' && trim((string)($data['message']??''))==='') {
+                $data['message']=$email['message'];
+            }
             $attachment=$data['mode']==='pdf'?$this->bytes($issue):null;
             Mail::raw(\App\Support\AppLocale::email('invoice_body', [
                     'number'=>$number,'message'=>$data['message']??'',
                     'url'=>$link['link'],
-                ],$locale),function($mail)use($data,$number,$attachment,$filename,$locale){
+                ],$locale),function($mail)use($data,$email,$attachment,$filename){
                     $mail->to($data['recipient_email'])
-                        ->subject(\App\Support\AppLocale::email('invoice_subject',['number'=>$number],$locale));
+                        ->subject($email['subject']);
                     if($attachment!==null)$mail->attachData($attachment,$filename,
                         ['mime'=>'application/pdf']);
                 });
