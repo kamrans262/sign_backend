@@ -350,13 +350,15 @@ final class InvoiceService
             $client=DB::table('clients')->where('company_id',$company->id)
                 ->where('id',$job->client_id)->firstOrFail();
             $quoteId=isset($fields['quote_id'])?(int)$fields['quote_id']:null;
+            $quote=null;
             if($quoteId!==null){
                 $quote=ServiceQuote::query()->where('company_id',$company->id)
-                    ->where('service_job_id',$job->id)->where('client_id',$job->client_id)
+                    ->where('client_id',$job->client_id)
+                    ->where(fn($q)=>$q->where('service_job_id',$job->id)->orWhereNull('service_job_id'))
                     ->findOrFail($quoteId);
                 abort_unless($quote->approved_at!==null &&
-                    in_array($quote->status,['approved','sent'],true),422,
-                    'Only approved job quotes can be invoice sources.');
+                    in_array($quote->status,['approved','sent'],true) && $quote->currency==='CHF',422,
+                    'Only approved CHF quotations for this client can be invoice sources.');
             }
             $linkedAddenda=array_map('intval',$fields['addenda_ids']??[]);
             if($linkedAddenda!==[]){
@@ -393,10 +395,10 @@ final class InvoiceService
                 $created=DB::table('service_invoices')->insertGetId(array_merge($value,[
                     'company_id'=>$company->id,'service_job_id'=>$job->id,
                     'client_id'=>$client->id,'invoice_number'=>$invoiceNumber,
-                    'client_name_snapshot'=>$client->full_name,
-                    'client_email_snapshot'=>$client->email,
-                    'client_phone_snapshot'=>$client->phone_number??null,
-                    'billing_address'=>$client->address??null,
+                    'client_name_snapshot'=>$quote?->client_name ?? $client->full_name,
+                    'client_email_snapshot'=>$quote ? $quote->client_email : $client->email,
+                    'client_phone_snapshot'=>$quote ? $quote->client_phone : ($client->phone_number??null),
+                    'billing_address'=>$quote ? $quote->billing_address : ($client->address??null),
                     'currency'=>'CHF','status'=>'draft','lock_version'=>1,
                     'revision'=>1,'request_key'=>$key,'request_fingerprint'=>$fp,
                     'created_at'=>now(),'created_by'=>$actor,
