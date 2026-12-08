@@ -365,6 +365,16 @@ final class M17InvoiceManagementTest extends TestCase
         $this->assertDatabaseCount('service_invoice_deposit_allocations',0);
         $this->postJson('/api/v1/invoices/'.$id.'/approve',['confirm'=>true,'lock_version'=>1])
             ->assertOk();
+        $this->postJson('/api/v1/invoices/'.$id.'/issue',['confirm'=>true])->assertOk();
+        $issued=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
+        $snapshot=json_decode($issued->snapshot,true);
+        $this->assertCount(1,$snapshot['photos']);
+        $this->assertSame(hash('sha256',$png),$snapshot['photos'][0]['sha256']);
+        $this->patchJson('/api/v1/invoices/'.$id.'/job',['job_id'=>$job])
+            ->assertOk()->assertJsonPath('data.invoice.job_id',$job)
+            ->assertJsonPath('data.invoice.total_minor',27025);
+        $this->assertDatabaseHas('service_invoice_issues',['id'=>$issued->id,'pdf_sha256'=>$issued->pdf_sha256]);
+        $this->assertDatabaseHas('service_quotes',['id'=>$quote,'service_job_id'=>null]);
     }
 
     public function test_job_sources_include_only_approved_priced_quotes_and_unpriced_work_remains_unpriced(): void
