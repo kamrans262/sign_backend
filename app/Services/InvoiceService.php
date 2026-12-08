@@ -39,9 +39,10 @@ final class InvoiceService
     {
         return DB::table('service_invoices as i')
             ->leftJoin('service_jobs as j','j.id','=','i.service_job_id')
+            ->leftJoin('users as creator','creator.id','=','i.created_by')
             ->where(fn($q)=>$q->whereNull('i.service_job_id')->orWhereColumn('i.company_id','j.company_id'))
             ->where('i.company_id',$company)->where('i.id',$id)
-            ->select('i.*','j.title as job_title','j.reference_number as job_reference')
+            ->select('i.*','j.title as job_title','j.reference_number as job_reference','creator.name as creator_name')
             ->firstOrFail();
     }
 
@@ -99,7 +100,7 @@ final class InvoiceService
             'revision'=>(int)$row->revision,
             'approved_at'=>$row->approved_at,'sent_at'=>$row->sent_at,
             'voided_at'=>$row->voided_at,'created_at'=>$row->created_at,
-            'updated_at'=>$row->updated_at,
+            'updated_at'=>$row->updated_at,'created_by_name'=>$row->creator_name??null,
             'invoice_application_status'=>'invoice_ledger',
         ];
     }
@@ -108,8 +109,9 @@ final class InvoiceService
     {
         $q=DB::table('service_invoices as i')
             ->leftJoin('service_jobs as j','j.id','=','i.service_job_id')
+            ->leftJoin('users as creator','creator.id','=','i.created_by')
             ->where(fn($q)=>$q->whereNull('i.service_job_id')->orWhereColumn('i.company_id','j.company_id'))
-            ->select('i.*','j.title as job_title','j.reference_number as job_reference');
+            ->select('i.*','j.title as job_title','j.reference_number as job_reference','creator.name as creator_name');
         if($company!==null)$q->where('i.company_id',$company);
         elseif(isset($filters['company_id']))$q->where('i.company_id',(int)$filters['company_id']);
         if(isset($filters['job_id']))$q->where('i.service_job_id',$filters['job_id']);
