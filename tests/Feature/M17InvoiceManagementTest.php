@@ -121,6 +121,32 @@ final class M17InvoiceManagementTest extends TestCase
         $this->assertDatabaseCount('service_invoice_payments',2);
     }
 
+    public function test_manual_invoice_accepts_selected_client_without_job_and_sends_pdf(): void
+    {
+        [$owner,$company,$client,$job]=$this->tenant('Manual selected client invoice');
+        Storage::fake('local');
+        $fields=$this->fields($job,'manual-selected-client');
+        $fields['job_id']=null;
+        $fields['client_id']=$client->id;
+        $fields['iban']='';
+        $fields['items']=[['description'=>"Kitchen repair\nAdditional labour",'quantity'=>1,'unit_price_minor'=>5000]];
+        $id=(int)$this->postJson('/api/v1/invoices',$fields)->assertCreated()
+            ->assertJsonPath('data.invoice.client_id',$client->id)
+            ->assertJsonPath('data.invoice.job_id',null)
+            ->assertJsonPath('data.invoice.total_minor',5405)
+            ->json('data.invoice.id');
+        $this->postJson('/api/v1/invoices/'.$id.'/approve',['confirm'=>true,'lock_version'=>1])->assertOk();
+        $this->postJson('/api/v1/invoices/'.$id.'/issue',['confirm'=>true])->assertOk();
+        config()->set('mail.default','smtp');
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->postJson('/api/v1/invoices/'.$id.'/send',[
+            'recipient_email'=>$client->email,'mode'=>'pdf','request_key'=>'manual-selected-client-send',
+        ])->assertOk()->assertJsonPath('data.delivered',true);
+        $this->getJson('/api/v1/invoices/'.$id)->assertOk()
+            ->assertJsonPath('data.invoice.lifecycle_status','sent');
+        $this->assertDatabaseHas('service_invoice_deliveries',['service_invoice_id'=>$id,'status'=>'sent']);
+    }
+
     public function test_timestamp_invoice_numbers_do_not_pollute_new_sequences(): void
     {
         [$owner,$company,$client,$job]=$this->tenant('Legacy invoice numbering');
