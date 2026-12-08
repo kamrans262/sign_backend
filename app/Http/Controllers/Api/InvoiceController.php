@@ -73,6 +73,11 @@ final class InvoiceController extends Controller
             $request,$this->company($request),$invoice)]);
     }
 
+    public function linkJob(Request $request,int $invoice): JsonResponse
+    {
+        return $this->json($this->invoices->linkJob($request,$this->company($request),$invoice));
+    }
+
     public function approve(Request $request,int $invoice): JsonResponse
     {
         return $this->json(['invoice'=>$this->invoices->approve(
