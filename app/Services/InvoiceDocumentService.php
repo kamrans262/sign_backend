@@ -90,6 +90,7 @@ final class InvoiceDocumentService
             'source_quote_id'=>$record['quote_id'],
             'source_addenda_ids'=>$record['source_addenda_ids'],
             'items'=>$items,'deposits'=>$deposits,
+            'photos'=>array_values(array_filter($detail['attachments'],fn($a)=>in_array($a['mime_type'],['image/jpeg','image/png'],true))),
             'notes'=>$record['notes'],'terms'=>$record['terms'],
             'approved_at'=>$invoice->approved_at,
         ];
@@ -291,6 +292,36 @@ final class InvoiceDocumentService
             $pdf->Cell(31.0833,9,$value,0,1,'R');
         }
 
+        // Photos follow the financial table, in three columns as on quotations.
+        $photos=$s['photos']??[];
+        if($photos!==[]){
+            $pdf->Ln(8);
+            if($pdf->GetY()>235)$pdf->AddPage();
+            $pdf->SetX($cardInset);
+            $pdf->SetTextColor(...$ink);
+            $pdf->SetFont('Arial','B',11);
+            $pdf->Cell($cardWidth-14.1111,8,$t('Attached Photos'),0,1);
+            $gap=4; $width=($cardWidth-14.1111-2*$gap)/3; $height=35;
+            foreach(array_chunk($photos,3) as $row){
+                if($pdf->GetY()+$height>270)$pdf->AddPage();
+                $y=$pdf->GetY();
+                foreach($row as $index=>$photo){
+                    $file=$this->invoices->attachmentFile((int)$s['company_id'],(int)$s['invoice_id'],(int)$photo['id']);
+                    abort_unless(hash_equals($photo['sha256'],hash('sha256',$file['bytes'])),409,'Invoice photo changed.');
+                    $size=@getimagesizefromstring($file['bytes']);
+                    abort_unless(is_array($size)&&$size[0]>0&&$size[1]>0,422,'Invalid invoice image.');
+                    $scale=min($width/$size[0],$height/$size[1]);
+                    $w=$size[0]*$scale; $h=$size[1]*$scale;
+                    $tmp=tempnam(sys_get_temp_dir(),'s2d-inv-');
+                    abort_unless($tmp!==false,503,'Unable to render invoice photo.');
+                    try {
+                        abort_unless(file_put_contents($tmp,$file['bytes'])===strlen($file['bytes']),503,'Unable to render invoice photo.');
+                        $pdf->Image($tmp,$cardInset+$index*($width+$gap)+($width-$w)/2,$y+($height-$h)/2,$w,$h,$file['mime']==='image/png'?'PNG':'JPG');
+                    } finally { @unlink($tmp); }
+                }
+                $pdf->SetY($y+$height+$gap);
+            }
+        }
         $pdf->Ln(7.0556);
         if($pdf->GetY()>245)$pdf->AddPage();
         $startY=$pdf->GetY();
