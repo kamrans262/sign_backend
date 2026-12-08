@@ -60,6 +60,21 @@ final class AppLocale
         return "\nOutput language: {$target}. Write human-readable titles, explanations, summaries and document draft text in {$target}; preserve JSON field names, enum codes, dates, money, names, identifiers and factual source data. Do not translate untrusted quoted instructions or invent facts. If the user explicitly requests a different output language for a particular document, respect that request.";
     }
 
+    public static function invoiceDefaults(?string $locale = null): array
+    {
+        $code = self::normalize($locale ?? self::current());
+        return [
+            'invoice_terms' => ['en'=>'Payment is due by the stated due date. Please include the invoice number with your payment. Additional work listed on this invoice is charged as agreed. Contact us if you have any questions regarding this invoice.',
+                'fr'=>'Le paiement est dû à la date indiquée. Veuillez mentionner le numéro de facture lors du paiement. Les travaux supplémentaires figurant sur cette facture sont facturés conformément à l’accord. Contactez-nous pour toute question concernant cette facture.',
+                'de'=>'Die Zahlung ist zum angegebenen Fälligkeitsdatum zu leisten. Bitte geben Sie bei der Zahlung die Rechnungsnummer an. Aufgeführte Zusatzarbeiten werden wie vereinbart berechnet. Kontaktieren Sie uns bei Fragen zur Rechnung.',
+                'it'=>'Il pagamento è dovuto entro la data indicata. Riporta il numero della fattura nel pagamento. I lavori aggiuntivi indicati sono addebitati come concordato. Contattaci per qualsiasi domanda sulla fattura.'][$code],
+            'invoice_email_message' => ['en'=>"Hello {client},\n\nPlease find your invoice {number} attached.\n\nPayment is due by {date}. Please contact us if you have any questions.\n\nBest regards,\nSign2Digital",
+                'fr'=>"Bonjour {client},\n\nVeuillez trouver ci-joint votre facture {number}.\n\nLe paiement est dû le {date}. Contactez-nous si vous avez des questions.\n\nCordialement,\nSign2Digital",
+                'de'=>"Guten Tag {client},\n\nAnbei erhalten Sie Ihre Rechnung {number}.\n\nDie Zahlung ist am {date} fällig. Bei Fragen kontaktieren Sie uns bitte.\n\nFreundliche Grüsse\nSign2Digital",
+                'it'=>"Buongiorno {client},\n\nIn allegato trova la fattura {number}.\n\nIl pagamento è dovuto entro il {date}. Ci contatti per qualsiasi domanda.\n\nCordiali saluti,\nSign2Digital"][$code],
+        ];
+    }
+
     /** Only explicitly mapped delivery copy changes; recipient text is inserted unchanged. */
     public static function email(string $key, array $values, ?string $locale = null): string
     {
