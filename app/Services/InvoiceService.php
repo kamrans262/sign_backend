@@ -443,9 +443,9 @@ final class InvoiceService
                     'company_id'=>$company->id,'service_job_id'=>$job?->id,
                     'client_id'=>$client->id,'invoice_number'=>$invoiceNumber,
                     'client_name_snapshot'=>$quote?->client_name ?? $client->full_name,
-                    'client_email_snapshot'=>$quote ? $quote->client_email : $client->email,
-                    'client_phone_snapshot'=>$quote ? $quote->client_phone : ($client->phone_number??null),
-                    'billing_address'=>$quote ? $quote->billing_address : ($client->address??null),
+                    'client_email_snapshot'=>($quote && trim((string)$quote->client_email)!=='') ? $quote->client_email : $client->email,
+                    'client_phone_snapshot'=>($quote && trim((string)$quote->client_phone)!=='') ? $quote->client_phone : ($client->phone_number??null),
+                    'billing_address'=>($quote && trim((string)$quote->billing_address)!=='') ? $quote->billing_address : ($client->address??null),
                     'currency'=>'CHF','status'=>'draft','lock_version'=>1,
                     'revision'=>1,'request_key'=>$key,'request_fingerprint'=>$fp,
                     'created_at'=>now(),'created_by'=>$actor,
@@ -473,7 +473,7 @@ final class InvoiceService
                         'client_id'=>$client->id,'client_name_snapshot'=>$client->full_name,
                         'client_email_snapshot'=>$client->email,'client_phone_snapshot'=>$client->phone_number??null,
                         'billing_address'=>$client->address??null,
-                    ]:[],['revision'=>$old->revision+1,
+                    ]:((trim((string)$old->client_email_snapshot)==='' && trim((string)$client->email)!=='') ? ['client_email_snapshot'=>$client->email] : []),['revision'=>$old->revision+1,
                         'lock_version'=>$old->lock_version+1])
                 );
                 DB::table('service_invoice_items')->where('service_invoice_id',$created)->delete();
