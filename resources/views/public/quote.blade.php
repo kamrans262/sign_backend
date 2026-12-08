@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>Quote {{ $quote->custom_quote_number ?: $quote->reference_number }} | Sign2Digital</title>
+  <title>{{ \App\Support\PublicPageText::tr('Quote') }} {{ $quote->custom_quote_number ?: $quote->reference_number }} | Sign2Digital</title>
   <style>
     /* Mirrors the existing Flutter QuotePreviewScreen and its shared
        Sign2DigitalFinancialDocumentSections; no new visual system. */
@@ -62,7 +62,7 @@
     .dates { min-width: 0; width: min(100%, 195px); justify-self: end; }
     .date-line { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 7px; align-items: start; font-size: 12px; }
     .date-line + .date-line { margin-top: 9px; }
-    .date-line strong { font-weight: 600; white-space: nowrap; text-align: right; }
+    .date-line strong { font-weight: 600; white-space: normal; text-align: right; }
     .date-line span { min-width: 0; color: var(--placeholder); line-height: 1.5; text-align: right; }
     .item-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .item-table col:nth-child(1) { width: 42.857%; }
@@ -155,8 +155,8 @@
           @if($quote->client_phone)<span>{{ $quote->client_phone }}</span>@endif
         </div>
         <div class="dates">
-          <div class="date-line"><strong>{{ \App\Support\PublicPageText::tr('Date:') }}</strong><span>{{ $quote->quote_date?->format('j F Y') ?? 'Not specified' }}</span></div>
-          <div class="date-line"><strong>{{ \App\Support\PublicPageText::tr('Valid Until:') }}</strong><span>{{ $quote->valid_until?->format('j F Y') ?? 'Not specified' }}</span></div>
+          <div class="date-line"><strong>{{ \App\Support\PublicPageText::tr('Date:') }}</strong><span>{{ $quote->quote_date?->locale(\App\Support\AppLocale::current())->translatedFormat('j F Y') ?? \App\Support\AppLocale::text('Not specified') }}</span></div>
+          <div class="date-line"><strong>{{ \App\Support\PublicPageText::tr('Valid Until:') }}</strong><span>{{ $quote->valid_until?->locale(\App\Support\AppLocale::current())->translatedFormat('j F Y') ?? \App\Support\AppLocale::text('Not specified') }}</span></div>
         </div>
       </div>
       <table class="item-table" aria-label="Work items">
@@ -175,7 +175,7 @@
       </table>
       <div class="summary">
         <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Subtotal') }}</span><span class="summary-amount">{{ $quote->currency }} {{ number_format($quote->subtotal_minor/100,2) }}</span></div>
-        <div class="summary-row"><span class="summary-label">Tax ({{ rtrim(rtrim(number_format($quote->vat_basis_points/100,2,'.',''),'0'),'.') }}%)</span><span class="summary-amount">{{ $quote->currency }} {{ number_format($quote->vat_minor/100,2) }}</span></div>
+        <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('VAT') }} ({{ rtrim(rtrim(number_format($quote->vat_basis_points/100,2,'.',''),'0'),'.') }}%)</span><span class="summary-amount">{{ $quote->currency }} {{ number_format($quote->vat_minor/100,2) }}</span></div>
         <div class="summary-row grand-total"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Total') }}</span><span class="summary-amount">{{ $quote->currency }} {{ number_format($quote->total_minor/100,2) }}</span></div>
         @if($quote->deposit_minor > 0)
         <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Deposit due') }} @if($quote->deposit_fixed_minor === null)({{ rtrim(rtrim(number_format($quote->deposit_basis_points/100,2,'.',''),'0'),'.') }}%)@endif</span><span class="summary-amount">{{ $quote->currency }} {{ number_format($quote->deposit_minor/100,2) }}</span></div>
@@ -218,13 +218,13 @@
       @endif
     </section>
     <section class="terms-section">
-      <h2>General Terms &amp; Conditions</h2>
-      <p>{{ trim((string) $quote->terms) === '' ? 'No terms and conditions have been provided.' : $quote->terms }}</p>
+      <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
+      <p>{{ trim((string) $quote->terms) === '' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $quote->terms }}</p>
     </section>
     @if(!empty($businessSignatureDataUrl))
       <section class="payment-card" aria-label="Business Signature" style="margin-top:20px;padding:20px">
         <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Business Signature') }}</h2>
-        <p class="payment-hint">Signed by {{ $signing->business_signer_name }} on {{ $signing->business_signed_at?->format('j F Y, H:i') }}. Awaiting your signature.</p>
+        <p class="payment-hint">Signed by {{ $signing->business_signer_name }} on {{ $signing->business_signed_at?->locale(\App\Support\AppLocale::current())->translatedFormat('j F Y, H:i') }}. Awaiting your signature.</p>
         <img src="{{ $businessSignatureDataUrl }}" alt="Verified business signature" style="display:block;max-width:260px;max-height:100px;object-fit:contain;margin-top:12px">
       </section>
     @endif
