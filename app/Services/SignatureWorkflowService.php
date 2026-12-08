@@ -78,7 +78,7 @@ final class SignatureWorkflowService
 
     public function publicUrl(string $token): string
     {
-        return URL::route('signing.public.browser', ['token' => $token]);
+        return URL::route('signing.public.browser', ['token' => $token, 'lang' => \App\Support\AppLocale::current()]);
     }
 
     public static function freshToken(): string
