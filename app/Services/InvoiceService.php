@@ -38,8 +38,8 @@ final class InvoiceService
     public function find(int $company,int $id): object
     {
         return DB::table('service_invoices as i')
-            ->join('service_jobs as j','j.id','=','i.service_job_id')
-            ->whereColumn('i.company_id','j.company_id')
+            ->leftJoin('service_jobs as j','j.id','=','i.service_job_id')
+            ->where(fn($q)=>$q->whereNull('i.service_job_id')->orWhereColumn('i.company_id','j.company_id'))
             ->where('i.company_id',$company)->where('i.id',$id)
             ->select('i.*','j.title as job_title','j.reference_number as job_reference')
             ->firstOrFail();
@@ -75,14 +75,14 @@ final class InvoiceService
         }
         return [
             'id'=>(int)$row->id,'company_id'=>(int)$row->company_id,
-            'job_id'=>(int)$row->service_job_id,'client_id'=>(int)$row->client_id,
+            'job_id'=>$row->service_job_id===null?null:(int)$row->service_job_id,'client_id'=>(int)$row->client_id,
             'quote_id'=>$row->service_quote_id===null?null:(int)$row->service_quote_id,
             'source_addenda_ids'=>DB::table('service_invoice_addenda')
                 ->where('service_invoice_id',$row->id)->pluck('addendum_id')
                 ->map(fn($n)=>(int)$n)->all(),
             'number'=>$row->invoice_number,'type'=>$row->invoice_type,
             'status'=>$status,'lifecycle_status'=>$row->status,
-            'job'=>$row->job_title,'job_reference'=>$row->job_reference,
+            'job'=>$row->job_title??'','job_reference'=>$row->job_reference??'',
             'client_name'=>$row->client_name_snapshot,
             'client_email'=>$row->client_email_snapshot??'',
             'client_phone'=>$row->client_phone_snapshot??'',
@@ -107,8 +107,8 @@ final class InvoiceService
     public function listing(?int $company,array $filters=[]): array
     {
         $q=DB::table('service_invoices as i')
-            ->join('service_jobs as j','j.id','=','i.service_job_id')
-            ->whereColumn('i.company_id','j.company_id')
+            ->leftJoin('service_jobs as j','j.id','=','i.service_job_id')
+            ->where(fn($q)=>$q->whereNull('i.service_job_id')->orWhereColumn('i.company_id','j.company_id'))
             ->select('i.*','j.title as job_title','j.reference_number as job_reference');
         if($company!==null)$q->where('i.company_id',$company);
         elseif(isset($filters['company_id']))$q->where('i.company_id',(int)$filters['company_id']);
@@ -284,7 +284,7 @@ final class InvoiceService
     public function save(Request $request,Company $company,?int $id=null): array
     {
         $fields=$request->validate([
-            'job_id'=>['required','integer','min:1'],
+            'job_id'=>['nullable','required_without:quote_id','integer','min:1'],
             'quote_id'=>['nullable','integer','min:1'],
             'addenda_ids'=>['sometimes','array','max:20'],
             'addenda_ids.*'=>['integer','min:1','distinct'],
@@ -319,11 +319,11 @@ final class InvoiceService
         $total=$subtotal+$vat;
         abort_unless($total>0&&$total<=99999999999,422,
             'Invoice total must be a positive CHF amount.');
-        $alloc=$fields['invoice_type']==='final'&&
+        $alloc=isset($fields['job_id']) && $fields['invoice_type']==='final'&&
             (bool)($fields['allocate_deposits']??false);
         $key=$id===null?($fields['request_key']??null):null;
         $fp=$key===null?null:hash('sha256',json_encode([
-            $fields['job_id'],$fields['quote_id']??null,
+            $fields['job_id']??null,$fields['quote_id']??null,
             $fields['invoice_type'],$fields['invoice_number']??null,
             $fields['invoice_date'],$fields['due_date'],$fields['vat_basis_points'],
             trim((string)($fields['iban']??'')),trim((string)($fields['notes']??'')),
@@ -345,25 +345,31 @@ final class InvoiceService
                     return $this->find($company->id,(int)$prior->id);
                 }
             }
-            $job=ServiceJob::query()->where('company_id',$company->id)
-                ->findOrFail((int)$fields['job_id']);
-            $client=DB::table('clients')->where('company_id',$company->id)
-                ->where('id',$job->client_id)->firstOrFail();
+            $job=isset($fields['job_id']) ? ServiceJob::query()->where('company_id',$company->id)
+                ->findOrFail((int)$fields['job_id']) : null;
             $quoteId=isset($fields['quote_id'])?(int)$fields['quote_id']:null;
             $quote=null;
             if($quoteId!==null){
-                $quote=ServiceQuote::query()->where('company_id',$company->id)
-                    ->where('client_id',$job->client_id)
-                    ->where(fn($q)=>$q->where('service_job_id',$job->id)->orWhereNull('service_job_id'))
-                    ->findOrFail($quoteId);
+                $query=ServiceQuote::query()->where('company_id',$company->id);
+                if($job!==null){
+                    $query->where('client_id',$job->client_id)
+                        ->where(fn($q)=>$q->where('service_job_id',$job->id)->orWhereNull('service_job_id'));
+                }else{
+                    $query->whereNull('service_job_id');
+                }
+                $quote=$query->findOrFail($quoteId);
                 abort_unless($quote->approved_at!==null &&
                     in_array($quote->status,['approved','sent'],true) && $quote->currency==='CHF',422,
                     'Only approved CHF quotations for this client can be invoice sources.');
             }
+            abort_unless($job!==null || ($quote!==null && $fields['invoice_type']==='final'),422,
+                'A standalone final invoice requires an approved standalone quotation.');
+            $client=DB::table('clients')->where('company_id',$company->id)
+                ->where('id',$job?->client_id ?? $quote?->client_id)->firstOrFail();
             $linkedAddenda=array_map('intval',$fields['addenda_ids']??[]);
             if($linkedAddenda!==[]){
-                abort_unless($fields['invoice_type']==='final',422,
-                    'Only final invoices may include signed addenda.');
+                abort_unless($job!==null && $fields['invoice_type']==='final',422,
+                    'Only final job invoices may include signed addenda.');
                 $verified=DB::table('addenda')->where('company_id',$company->id)
                     ->where('service_job_id',$job->id)
                     ->whereIn('id',$linkedAddenda)
@@ -393,7 +399,7 @@ final class InvoiceService
                 $invoiceNumber=app(CompanyDocumentNumberService::class)
                     ->next((int)$company->id,'invoice');
                 $created=DB::table('service_invoices')->insertGetId(array_merge($value,[
-                    'company_id'=>$company->id,'service_job_id'=>$job->id,
+                    'company_id'=>$company->id,'service_job_id'=>$job?->id,
                     'client_id'=>$client->id,'invoice_number'=>$invoiceNumber,
                     'client_name_snapshot'=>$quote?->client_name ?? $client->full_name,
                     'client_email_snapshot'=>$quote ? $quote->client_email : $client->email,
@@ -413,7 +419,7 @@ final class InvoiceService
                     'Approved, sent and voided invoices cannot be edited.');
                 abort_unless((int)$fields['lock_version']===(int)$old->lock_version,409,
                     'Invoice was changed. Reload before editing.');
-                abort_unless((int)$old->service_job_id===$job->id &&
+                abort_unless(($old->service_job_id===null?null:(int)$old->service_job_id)===($job===null?null:(int)$job->id) &&
                     ($old->service_quote_id===null?null:(int)$old->service_quote_id)===$quoteId,
                     409,'Invoice source cannot be reassigned.');
                 $invoiceNumber=trim((string)($fields['invoice_number']??$old->invoice_number));
