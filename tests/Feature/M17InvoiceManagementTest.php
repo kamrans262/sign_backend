@@ -419,6 +419,15 @@ final class M17InvoiceManagementTest extends TestCase
         $snapshot=json_decode($issued->snapshot,true);
         $this->assertCount(1,$snapshot['photos']);
         $this->assertSame(hash('sha256',$png),$snapshot['photos'][0]['sha256']);
+        $this->assertSame('Q-STANDALONE',$snapshot['email_context']['quotation']);
+        $this->assertSame('Additional work',$snapshot['email_context']['additional_items']);
+        $email=$this->getJson('/api/v1/invoices/'.$id.'/email-preview')->assertOk()->json('data');
+        $this->assertStringContainsString('Quotation: Q-STANDALONE',$email['message']);
+        $this->assertStringContainsString('Additional work: Additional work',$email['message']);
+        $this->assertStringContainsString('CHF 270.25',$email['message']);
+        $this->assertStringNotContainsString('Job:',$email['message']);
+        $this->assertStringNotContainsString('Original work',$email['message']);
+
         $this->patchJson('/api/v1/invoices/'.$id.'/job',['job_id'=>$job])
             ->assertOk()->assertJsonPath('data.invoice.job_id',$job)
             ->assertJsonPath('data.invoice.total_minor',27025);
