@@ -42,7 +42,12 @@ final class CompanyDocumentNumberService
             ]);
             $next = $max + 1;
         } else {
-            $next = (int) $counter->last_number + 1;
+            $last = (int) $counter->last_number;
+            // Legacy invoice IDs used epoch timestamps, not sequential numbers.
+            if ($kind === 'invoice' && $last >= 1000000000000) {
+                $last = $this->maxExisting($companyId, $table, $field, $prefix);
+            }
+            $next = $last + 1;
         }
         // Recheck collisions with legacy/manual numbers before reserving.
         while (true) {
@@ -69,7 +74,8 @@ final class CompanyDocumentNumberService
         $last = DB::table('company_document_sequences')
             ->where('company_id', $companyId)->where('document_type', $kind)
             ->value('last_number');
-        $next = ($last === null ? $this->maxExisting($companyId, $table, $field, $prefix) : (int)$last) + 1;
+        $next = ($last === null || ($kind === 'invoice' && (int)$last >= 1000000000000)
+            ? $this->maxExisting($companyId, $table, $field, $prefix) : (int)$last) + 1;
         do {
             $number = $prefix.'-'.str_pad((string)$next++, 3, '0', STR_PAD_LEFT);
         } while ($this->exists($companyId, $table, $field, $number, $kind));
@@ -88,6 +94,8 @@ final class CompanyDocumentNumberService
             foreach ($values as $value) {
                 if (preg_match('/^'.preg_quote($prefix, '/').'-([0-9]+)$/iD',
                     (string)$value, $match)) {
+                    // Do not seed the sequence from historical timestamp-based invoice IDs.
+                    if ($prefix === 'INV' && (int)$match[1] >= 1000000000000) continue;
                     $max = max($max, (int)$match[1]);
                 }
             }
