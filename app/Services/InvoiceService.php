@@ -301,6 +301,7 @@ final class InvoiceService
             'items.*.quantity'=>['required','integer','between:1,100000'],
             'items.*.unit_price_minor'=>['required','integer','between:0,99999999999'],
             'allocate_deposits'=>['sometimes','boolean'],
+            'copy_quote_photos'=>['sometimes','boolean'],
             'request_key'=>['nullable','string','between:8,100','regex:/^[A-Za-z0-9._-]+$/D'],
             'lock_version'=>[$id===null?'nullable':'required','integer','min:1'],
         ]);
@@ -321,6 +322,8 @@ final class InvoiceService
             'Invoice total must be a positive CHF amount.');
         $alloc=isset($fields['job_id']) && $fields['invoice_type']==='final'&&
             (bool)($fields['allocate_deposits']??false);
+        $copyQuotePhotos=$id===null && (bool)($fields['copy_quote_photos']??false);
+        abort_if($copyQuotePhotos && !isset($fields['quote_id']),422,'A quote is required to copy photos.');
         $key=$id===null?($fields['request_key']??null):null;
         $fp=$key===null?null:hash('sha256',json_encode([
             $fields['job_id']??null,$fields['quote_id']??null,
@@ -328,11 +331,14 @@ final class InvoiceService
             $fields['invoice_date'],$fields['due_date'],$fields['vat_basis_points'],
             trim((string)($fields['iban']??'')),trim((string)($fields['notes']??'')),
             trim((string)($fields['terms']??'')),array_values($fields['addenda_ids']??[]),$items,$alloc,
+            ...($copyQuotePhotos?['copy_quote_photos']:[]),
         ],JSON_THROW_ON_ERROR));
         $actor=$request->user()?->id;
         $replayed=false;
+        $copiedPaths=[];
+        try {
         $saved=DB::transaction(function()use($company,$fields,$items,$subtotal,$vat,
-            $total,$id,$actor,$key,$fp,$alloc,&$replayed):object{
+            $total,$id,$actor,$key,$fp,$alloc,&$replayed,$copyQuotePhotos,&$copiedPaths):object{
             DB::table('companies')->where('id',$company->id)->lockForUpdate()->firstOrFail();
             if($id===null&&$key!==null){
                 $prior=DB::table('service_invoices')->where('company_id',$company->id)
@@ -470,12 +476,41 @@ final class InvoiceService
                     if($remaining===0)break;
                 }
             }
+            if($copyQuotePhotos && $quote!==null){
+                $seen=[];
+                foreach($quote->items as $item){
+                    foreach($item->photoData() as $encoded){
+                        $bytes=base64_decode($encoded,true);
+                        abort_unless(is_string($bytes)&&strlen($bytes)>=8&&strlen($bytes)<=10485760,422,'Invalid quotation photo.');
+                        $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+                        abort_unless(in_array($mime,['image/png','image/jpeg'],true)&&is_array(@getimagesizefromstring($bytes)),422,'Invalid quotation photo.');
+                        $hash=hash('sha256',$bytes);
+                        if(isset($seen[$hash]))continue;
+                        abort_if(count($seen)>=10,422,'A maximum of 10 quotation photos can be copied to an invoice.');
+                        $seen[$hash]=true;
+                        $ext=$mime==='image/png'?'.png':'.jpg';
+                        $path='invoices/'.$company->id.'/'.$created.'/'.Str::uuid().'_'.$hash.$ext;
+                        $copiedPaths[]=$path;
+                        abort_unless(Storage::disk('local')->put($path,$bytes),503,'Unable to copy quotation photo.');
+                        $attachment=DB::table('service_invoice_attachments')->insertGetId([
+                            'company_id'=>$company->id,'service_invoice_id'=>$created,'uploaded_by'=>$actor,
+                            'original_name'=>'Quote photo '.count($seen).$ext,'private_path'=>$path,
+                            'sha256'=>$hash,'mime_type'=>$mime,'byte_size'=>strlen($bytes),'created_at'=>now(),
+                        ]);
+                        $this->event($company->id,$created,$actor,'attachment_added',['attachment_id'=>$attachment]);
+                    }
+                }
+            }
             $this->event($company->id,$created,$actor,$id===null?'draft_created':'draft_updated',[
                 'total_minor'=>$total,'source_quote_id'=>$quoteId,
                 'allocations_enabled'=>$alloc,'source_addenda_ids'=>$linkedAddenda,
             ]);
             return $this->find($company->id,$created);
         });
+        } catch (\Throwable $error) {
+            if($copiedPaths!==[])Storage::disk('local')->delete($copiedPaths);
+            throw $error;
+        }
         if(!$replayed)AuditLogger::record($id===null?'invoices.created':'invoices.updated',
             $request->user(),null,$company,['invoice_id'=>$saved->id],$request);
         return $this->payload($saved);
