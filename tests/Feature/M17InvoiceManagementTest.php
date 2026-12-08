@@ -65,6 +65,8 @@ final class M17InvoiceManagementTest extends TestCase
 
     public function test_manual_invoice_approval_and_partial_payments_never_overpay(): void
     {
+        // Keep the pending/overdue assertions independent of the calendar date.
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-06 12:00:00'));
         [$owner,$company,$client,$job]=$this->tenant();
         $id=$this->createInvoice($job,'create-invoice-test-one');
         $this->getJson('/api/v1/invoices/'.$id)->assertOk()
@@ -117,6 +119,21 @@ final class M17InvoiceManagementTest extends TestCase
         ])->assertStatus(409);
         $this->assertDatabaseCount('service_invoices',1);
         $this->assertDatabaseCount('service_invoice_payments',2);
+    }
+
+    public function test_invoice_numbering_uses_separate_company_sequence(): void
+    {
+        [$owner,$company,$client,$job]=$this->tenant('Invoice Numbering');
+        $quoteNumber=DB::transaction(fn()=>app(\App\Services\CompanyDocumentNumberService::class)
+            ->next((int)$company->id,'quote'));
+        $this->assertSame('Q-001',$quoteNumber);
+        $this->postJson('/api/v1/invoices',$this->fields($job,'invoice-number-one'))
+            ->assertCreated()->assertJsonPath('data.invoice.number','INV-001')
+            ->assertJsonPath('data.invoice.created_by_name',$owner->name);
+        $this->postJson('/api/v1/invoices',$this->fields($job,'invoice-number-two'))
+            ->assertCreated()->assertJsonPath('data.invoice.number','INV-002');
+        $this->assertSame('Q-002',DB::transaction(fn()=>app(\App\Services\CompanyDocumentNumberService::class)
+            ->next((int)$company->id,'quote')));
     }
 
     public function test_idempotent_invoice_create_rejects_payload_changes_and_stale_edits(): void
