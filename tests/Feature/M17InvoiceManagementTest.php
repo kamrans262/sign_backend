@@ -121,6 +121,29 @@ final class M17InvoiceManagementTest extends TestCase
         $this->assertDatabaseCount('service_invoice_payments',2);
     }
 
+    public function test_invoice_defaults_are_localized_and_custom_terms_are_preserved(): void
+    {
+        [$owner,$company,$client,$job]=$this->tenant('Localized invoice defaults');
+        foreach (['en','fr','de','it'] as $locale) {
+            $this->withHeader('X-App-Language',$locale);
+            $defaults=$this->getJson('/api/v1/document-preferences')->assertOk()->json('data.defaults');
+            $this->assertSame(\App\Support\AppLocale::invoiceDefaults($locale),$defaults);
+            $this->assertStringContainsString('{number}',$defaults['invoice_email_message']);
+            $this->assertStringContainsString('{date}',$defaults['invoice_email_message']);
+        }
+        $this->withHeader('X-App-Language','fr');
+        $fields=$this->fields($job,'french-invoice-defaults');
+        unset($fields['terms']);
+        $this->postJson('/api/v1/invoices',$fields)->assertCreated()
+            ->assertJsonPath('data.invoice.terms',\App\Support\AppLocale::invoiceDefaults('fr')['invoice_terms']);
+        $this->patchJson('/api/v1/document-preferences',['texts'=>['invoice_terms'=>'Paiement pour {client}.']])->assertOk();
+        $fields['request_key']='french-invoice-custom';
+        $this->postJson('/api/v1/invoices',$fields)->assertCreated()
+            ->assertJsonPath('data.invoice.terms','Paiement pour Marie Dubois.');
+        $this->patchJson('/api/v1/document-preferences',['texts'=>['invoice_terms'=>null]])->assertOk()
+            ->assertJsonPath('data.defaults.invoice_terms',\App\Support\AppLocale::invoiceDefaults('fr')['invoice_terms']);
+    }
+
     public function test_manual_invoice_accepts_selected_client_without_job_and_sends_pdf(): void
     {
         [$owner,$company,$client,$job]=$this->tenant('Manual selected client invoice');
