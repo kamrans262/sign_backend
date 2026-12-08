@@ -411,13 +411,23 @@ final class M17InvoiceManagementTest extends TestCase
         $this->assertDatabaseHas('service_quotes',['id'=>$quote,'status'=>'approved',
             'service_job_id'=>null,'total_minor'=>21620]);
         $this->assertDatabaseCount('service_invoice_attachments',1);
+        // Additional invoice photos must survive alongside copied quotation photos.
+        $extra=UploadedFile::fake()->image('extra.jpg',100,100);
+        $extraBytes=file_get_contents($extra->getRealPath());
+        $extraId=$this->post('/api/v1/invoices/'.$id.'/attachments',['file'=>$extra])
+            ->assertCreated()->json('data.id');
+        $this->post('/api/v1/invoices/'.$id.'/attachments',['file'=>$extra])
+            ->assertCreated()->assertJsonPath('data.id',$extraId);
+        $this->assertDatabaseCount('service_invoice_attachments',2);
+        $this->getJson('/api/v1/invoices/'.$id)->assertOk()->assertJsonCount(2,'data.attachments');
         $this->assertDatabaseCount('service_invoice_deposit_allocations',0);
         $this->postJson('/api/v1/invoices/'.$id.'/approve',['confirm'=>true,'lock_version'=>1])
             ->assertOk();
         $this->postJson('/api/v1/invoices/'.$id.'/issue',['confirm'=>true])->assertOk();
         $issued=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
         $snapshot=json_decode($issued->snapshot,true);
-        $this->assertCount(1,$snapshot['photos']);
+        $this->assertCount(2,$snapshot['photos']);
+        $this->assertContains(hash('sha256',$extraBytes),array_column($snapshot['photos'],'sha256'));
         $this->assertSame(hash('sha256',$png),$snapshot['photos'][0]['sha256']);
         $this->assertSame('Q-STANDALONE',$snapshot['email_context']['quotation']);
         $this->assertSame('Additional work',$snapshot['email_context']['additional_items']);
