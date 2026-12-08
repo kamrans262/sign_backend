@@ -121,6 +121,23 @@ final class M17InvoiceManagementTest extends TestCase
         $this->assertDatabaseCount('service_invoice_payments',2);
     }
 
+    public function test_timestamp_invoice_numbers_do_not_pollute_new_sequences(): void
+    {
+        [$owner,$company,$client,$job]=$this->tenant('Legacy invoice numbering');
+        $first=$this->createInvoice($job,'legacy-invoice-test');
+        DB::table('service_invoices')->where('id',$first)
+            ->update(['invoice_number'=>'INV-1794492384059861']);
+        DB::table('company_document_sequences')->where('company_id',$company->id)
+            ->where('document_type','invoice')->update(['last_number'=>1794492384059862]);
+        $this->assertSame('INV-001',app(\App\Services\CompanyDocumentNumberService::class)
+            ->preview((int)$company->id,'invoice'));
+        $this->postJson('/api/v1/invoices',$this->fields($job,'recovered-invoice-one'))
+            ->assertCreated()->assertJsonPath('data.invoice.number','INV-001');
+        $this->postJson('/api/v1/invoices',$this->fields($job,'recovered-invoice-two'))
+            ->assertCreated()->assertJsonPath('data.invoice.number','INV-002');
+        $this->assertDatabaseHas('service_invoices',['id'=>$first,'invoice_number'=>'INV-1794492384059861']);
+    }
+
     public function test_invoice_numbering_uses_separate_company_sequence(): void
     {
         [$owner,$company,$client,$job]=$this->tenant('Invoice Numbering');
