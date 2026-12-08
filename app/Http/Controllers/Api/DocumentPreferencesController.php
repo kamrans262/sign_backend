@@ -26,6 +26,7 @@ final class DocumentPreferencesController
         return $this->response([
             'vat_basis_points' => $row?->vat_basis_points === null ? null : (int) $row->vat_basis_points,
             'texts' => (object) json_decode($row?->texts ?? '{}', true, flags: JSON_THROW_ON_ERROR),
+            'defaults' => \App\Support\AppLocale::invoiceDefaults(\App\Support\AppLocale::forRequest($request)),
         ]);
     }
 
