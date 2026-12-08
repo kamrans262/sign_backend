@@ -590,6 +590,7 @@ final class InvoiceDocumentService
         $number=$snapshot['number'];
         $locale=\App\Support\AppLocale::normalize($snapshot['locale']??'en');
         $filename='Sign2Digital_Invoice_'.preg_replace('/[^A-Za-z0-9_-]/','_',$number).'.pdf';
+        try {
         if ($data['mode']==='pdf' && trim((string)($data['message']??''))==='') {
             $prefs=DB::table('company_document_preferences')->where('company_id',$company->id)->value('texts');
             $texts=json_decode($prefs??'{}',true)?:[];
@@ -598,7 +599,6 @@ final class InvoiceDocumentService
                 '{date}'=>\Illuminate\Support\Carbon::parse($snapshot['due_date'])->locale($locale)->translatedFormat('j F Y'),
                 '{amount}'=>self::money((int)$snapshot['total_minor'])]);
         }
-        try{
             $attachment=$data['mode']==='pdf'?$this->bytes($issue):null;
             Mail::raw(\App\Support\AppLocale::email('invoice_body', [
                     'number'=>$number,'message'=>$data['message']??'',
