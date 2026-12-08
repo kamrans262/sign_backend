@@ -129,6 +129,47 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->get('/api/v1/invoices/'.$id.'/pdf')->assertStatus(409);
     }
 
+    public function test_invoice_email_context_is_localized_and_manual_work_is_shown(): void
+    {
+        $snapshot=['number'=>'INV-003','client_name'=>'Marie Dubois','company_name'=>'Works AG',
+            'job'=>'Door replacement','job_reference'=>'J-003','due_date'=>'2027-01-07'];
+        $context=['quotation'=>'','additional_items'=>'','items'=>'Door fitting','first_item'=>'Door fitting'];
+        foreach (['en'=>'Work items','fr'=>'Postes de travaux','de'=>'Leistungspositionen','it'=>'Voci di lavoro'] as $lang=>$label) {
+            $snapshot['locale']=$lang;
+            $template=\App\Support\AppLocale::invoiceDefaults($lang)['invoice_email_message'];
+            $result=\App\Services\InvoiceEmailContent::render($snapshot,$context,$template,2535594);
+            $this->assertStringContainsString($label.': Door fitting',$result['message']);
+            $this->assertStringContainsString('Door replacement (J-003)',$result['message']);
+            $this->assertStringContainsString('Works AG',$result['message']);
+            $this->assertStringContainsString('2027',$result['message']);
+            $this->assertStringNotContainsString('{',$result['message']);
+            $this->assertStringContainsString('INV-003',$result['subject']);
+            $this->assertStringContainsString('Door replacement',$result['subject']);
+            $this->assertFalse(\App\Support\AppLocale::isLegacyInvoiceEmail($template));
+            $this->assertTrue(\App\Support\AppLocale::isLegacyInvoiceEmail(str_replace(["\n\n{details}",'{company}'],['','Sign2Digital'],$template)));
+        }
+        $snapshot['locale']='en';
+        $snapshot['job']=''; $snapshot['job_reference']='';
+        $result=\App\Services\InvoiceEmailContent::render($snapshot,$context,"Dear {client},\nCustom text.",10000);
+        $this->assertStringContainsString('Custom text.',$result['message']);
+        $this->assertStringContainsString('Work items: Door fitting',$result['message']);
+        $this->assertStringNotContainsString('Job:',$result['message']);
+        $this->assertStringNotContainsString('Quotation:',$result['message']);
+        $this->assertStringNotContainsString('Additional work:',$result['message']);
+    }
+
+    public function test_email_preview_uses_saved_invoice_without_issuing_it(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice();
+        $email=$this->getJson('/api/v1/invoices/'.$id.'/email-preview')->assertOk()->json('data');
+        $this->assertStringContainsString('Door fitting',$email['message']);
+        $this->assertStringContainsString('Invoice Issue Works AG',$email['message']);
+        $this->assertStringContainsString('CHF 259.44',$email['message']);
+        $this->assertDatabaseCount('service_invoice_issues',0);
+        $this->assertDatabaseCount('service_invoice_deliveries',0);
+    }
+
     public function test_delivery_requires_real_transport_and_never_fabricates_success(): void
     {
         // This test exercises retries deliberately; route throttling is tested
