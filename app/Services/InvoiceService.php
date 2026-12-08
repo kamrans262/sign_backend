@@ -315,7 +315,8 @@ final class InvoiceService
     public function save(Request $request,Company $company,?int $id=null): array
     {
         $fields=$request->validate([
-            'job_id'=>['nullable','required_without:quote_id','integer','min:1'],
+            'job_id'=>['nullable','required_without_all:quote_id,client_id','integer','min:1'],
+            'client_id'=>['nullable','integer','min:1'],
             'quote_id'=>['nullable','integer','min:1'],
             'addenda_ids'=>['sometimes','array','max:20'],
             'addenda_ids.*'=>['integer','min:1','distinct'],
@@ -358,6 +359,7 @@ final class InvoiceService
         $key=$id===null?($fields['request_key']??null):null;
         $fp=$key===null?null:hash('sha256',json_encode([
             $fields['job_id']??null,$fields['quote_id']??null,
+            ...(!empty($fields['client_id']) && empty($fields['job_id']) && empty($fields['quote_id'])?[(int)$fields['client_id']]:[]),
             $fields['invoice_type'],$fields['invoice_number']??null,
             $fields['invoice_date'],$fields['due_date'],$fields['vat_basis_points'],
             trim((string)($fields['iban']??'')),trim((string)($fields['notes']??'')),
@@ -399,10 +401,12 @@ final class InvoiceService
                     in_array($quote->status,['approved','sent'],true) && $quote->currency==='CHF',422,
                     'Only approved CHF quotations for this client can be invoice sources.');
             }
-            abort_unless($job!==null || ($quote!==null && $fields['invoice_type']==='final'),422,
-                'A standalone final invoice requires an approved standalone quotation.');
+            abort_unless($job!==null || ($fields['invoice_type']==='final' && ($quote!==null || isset($fields['client_id']))),422,
+                'A standalone final invoice requires a client.');
+            $clientId=$job?->client_id ?? $quote?->client_id ?? $fields['client_id'];
+            abort_unless(!isset($fields['client_id']) || (int)$fields['client_id']===(int)$clientId,422,'Client does not match invoice source.');
             $client=DB::table('clients')->where('company_id',$company->id)
-                ->where('id',$job?->client_id ?? $quote?->client_id)->firstOrFail();
+                ->where('id',$clientId)->firstOrFail();
             $linkedAddenda=array_map('intval',$fields['addenda_ids']??[]);
             if($linkedAddenda!==[]){
                 abort_unless($job!==null && $fields['invoice_type']==='final',422,
@@ -457,14 +461,19 @@ final class InvoiceService
                 abort_unless((int)$fields['lock_version']===(int)$old->lock_version,409,
                     'Invoice was changed. Reload before editing.');
                 abort_unless(($old->service_job_id===null?null:(int)$old->service_job_id)===($job===null?null:(int)$job->id) &&
-                    ($old->service_quote_id===null?null:(int)$old->service_quote_id)===$quoteId,
+                    ($old->service_quote_id===null?null:(int)$old->service_quote_id)===$quoteId &&
+                    ((int)$old->client_id===(int)$clientId || ($job===null && $quote===null)),
                     409,'Invoice source cannot be reassigned.');
                 $invoiceNumber=trim((string)($fields['invoice_number']??$old->invoice_number));
                 abort_unless($invoiceNumber===$old->invoice_number,409,
                     'Invoice number is stable after creation.');
                 $created=$id;
                 DB::table('service_invoices')->where('id',$created)->update(
-                    array_merge($value,['revision'=>$old->revision+1,
+                    array_merge($value,($job===null && $quote===null)?[
+                        'client_id'=>$client->id,'client_name_snapshot'=>$client->full_name,
+                        'client_email_snapshot'=>$client->email,'client_phone_snapshot'=>$client->phone_number??null,
+                        'billing_address'=>$client->address??null,
+                    ]:[],['revision'=>$old->revision+1,
                         'lock_version'=>$old->lock_version+1])
                 );
                 DB::table('service_invoice_items')->where('service_invoice_id',$created)->delete();
