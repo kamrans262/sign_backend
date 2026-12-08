@@ -424,6 +424,16 @@ final class InvoiceService
                 if($id!==null)$used->where('service_invoice_id','!=',$id);
                 abort_if($used->exists(),409,'A signed addendum was already invoiced.');
             }
+            // Use current company defaults only for new invoices without explicit terms.
+            if ($id===null && !array_key_exists('terms',$fields)) {
+                $prefs=DB::table('company_document_preferences')->where('company_id',$company->id)->value('texts');
+                $texts=json_decode($prefs??'{}',true)?:[];
+                $locale=\App\Support\AppLocale::forRequest($request);
+                $template=$texts['invoice_terms']??\App\Support\AppLocale::invoiceDefaults($locale)['invoice_terms'];
+                $fields['terms']=strtr($template,['{client}'=>$quote?->client_name??$client->full_name,
+                    '{date}'=>\Illuminate\Support\Carbon::parse($fields['due_date'])->locale($locale)->translatedFormat('j F Y'),
+                    '{amount}'=>'CHF '.number_format($total/100,2,'.',"'")]);
+            }
             $value=[
                 'invoice_date'=>$fields['invoice_date'],
                 'due_date'=>$fields['due_date'],
