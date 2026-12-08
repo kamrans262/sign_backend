@@ -283,6 +283,35 @@ final class InvoiceService
             'Only an owner or company administrator may confirm invoice finances.');
     }
 
+    /** Job association is metadata only; never modify an issued invoice or its financial allocations. */
+    public function linkJob(Request $request,Company $company,int $invoice): array
+    {
+        $data=$request->validate(['job_id'=>['required','integer','min:1']]);
+        DB::transaction(function()use($request,$company,$invoice,$data):void{
+            DB::table('companies')->where('id',$company->id)->lockForUpdate()->firstOrFail();
+            $row=DB::table('service_invoices')->where('company_id',$company->id)
+                ->where('id',$invoice)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($row->status,['draft','approved','sent'],true),409);
+            $job=ServiceJob::query()->where('company_id',$company->id)
+                ->where('client_id',$row->client_id)->where('category','!=','archived')
+                ->findOrFail((int)$data['job_id']);
+            if($row->service_job_id!==null){
+                abort_unless((int)$row->service_job_id===(int)$job->id,409,'Invoice already linked to a job.');
+                return;
+            }
+            if($row->service_quote_id!==null){
+                $quote=ServiceQuote::query()->where('company_id',$company->id)->findOrFail($row->service_quote_id);
+                abort_unless($quote->service_job_id===null||(int)$quote->service_job_id===(int)$job->id,
+                    409,'Select the quotation job.');
+            }
+            DB::table('service_invoices')->where('company_id',$company->id)->where('id',$invoice)
+                ->update(['service_job_id'=>$job->id,'updated_at'=>now(),'updated_by'=>$request->user()?->id,
+                    'lock_version'=>(int)$row->lock_version+1]);
+            $this->event($company->id,$invoice,$request->user()?->id,'job_linked',['job_id'=>$job->id]);
+        });
+        return $this->detail($company->id,$invoice);
+    }
+
     public function save(Request $request,Company $company,?int $id=null): array
     {
         $fields=$request->validate([
