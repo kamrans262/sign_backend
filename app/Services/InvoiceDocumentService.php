@@ -571,8 +571,15 @@ final class InvoiceDocumentService
             return ['delivered'=>true,'pdf_attached'=>$previous->mode==='pdf',
                 'pdf_sha256'=>$issue->pdf_sha256,'replayed'=>true];
         }
-        $link=$this->linkFor($issue);
-        try{
+        // Serialize delivery reservation. An HTTP timeout does not prove that
+        // SMTP failed; a pending attempt must be reconciled before retrying.
+        [$link,$id]=DB::transaction(function()use($company,$invoice,$issue,$data,$request){
+            DB::table('service_invoices')->where('company_id',$company->id)
+                ->where('id',$invoice)->lockForUpdate()->firstOrFail();
+            abort_if(DB::table('service_invoice_deliveries')->where('company_id',$company->id)
+                ->where('service_invoice_id',$invoice)->where('status','pending')->exists(),
+                409,'A previous invoice email is still pending. Check delivery history before retrying.');
+            $link=$this->linkFor($issue);
             $id=DB::table('service_invoice_deliveries')->insertGetId([
                 'company_id'=>$company->id,'service_invoice_id'=>$invoice,
                 'service_invoice_issue_id'=>$issue->id,'customer_link_id'=>$link['id'],
@@ -581,11 +588,8 @@ final class InvoiceDocumentService
                 'request_key'=>$data['request_key'],'status'=>'pending',
                 'created_at'=>now(),'updated_at'=>now(),
             ]);
-        }catch(\Throwable $e){
-            DB::table('service_invoice_customer_links')->where('id',$link['id'])
-                ->update(['revoked_at'=>now()]);
-            throw $e;
-        }
+            return [$link,$id];
+        });
         $snapshot=$this->verifiedSnapshot($issue);
         $number=$snapshot['number'];
         $locale=\App\Support\AppLocale::normalize($snapshot['locale']??'en');
