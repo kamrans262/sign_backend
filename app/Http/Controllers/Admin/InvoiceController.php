@@ -41,7 +41,7 @@ final class InvoiceController extends Controller
                 ->orderByDesc('id')->limit(300)->get([
                     'id','company_id','service_job_id','number','title']),
             'quotes'=>ServiceQuote::query()->whereIn('status',['approved','sent'])
-                ->whereNotNull('approved_at')->whereNotNull('service_job_id')
+                ->whereNotNull('approved_at')->where('currency','CHF')
                 ->orderByDesc('id')->limit(750)->get([
                     'id','company_id','service_job_id','reference_number']),
         ];
