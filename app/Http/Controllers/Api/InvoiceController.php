@@ -169,6 +169,11 @@ final class InvoiceController extends Controller
             $request,$this->company($request),$invoice));
     }
 
+    public function emailPreview(Request $request,int $invoice): JsonResponse
+    {
+        return $this->json($this->documents->emailPreview($request,$this->company($request),$invoice));
+    }
+
     public function send(Request $request,int $invoice): JsonResponse
     {
         return $this->json($this->documents->send(
