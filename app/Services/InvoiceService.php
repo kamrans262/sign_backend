@@ -536,7 +536,7 @@ final class InvoiceService
                         abort_unless(in_array($mime,['image/png','image/jpeg'],true)&&is_array(@getimagesizefromstring($bytes)),422,'Invalid quotation photo.');
                         $hash=hash('sha256',$bytes);
                         if(isset($seen[$hash]))continue;
-                        abort_if(count($seen)>=10,422,'A maximum of 10 quotation photos can be copied to an invoice.');
+                        abort_if(count($seen)>=20,422,'Maximum 20 attachments.');
                         $seen[$hash]=true;
                         $ext=$mime==='image/png'?'.png':'.jpg';
                         $path='invoices/'.$company->id.'/'.$created.'/'.Str::uuid().'_'.$hash.$ext;
@@ -761,7 +761,7 @@ final class InvoiceService
                 if($prior!==null)return (int)$prior->id;
                 abort_if(DB::table('service_invoice_attachments')
                     ->where('service_invoice_id',$invoice)->whereNull('removed_at')
-                    ->count()>=10,422,'Maximum 10 attachments.');
+                    ->count()>=20,422,'Maximum 20 attachments.');
                 $id=DB::table('service_invoice_attachments')->insertGetId([
                     'company_id'=>$company->id,'service_invoice_id'=>$invoice,
                     'uploaded_by'=>$request->user()?->id,
