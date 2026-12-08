@@ -585,7 +585,7 @@ final class InvoiceDocumentService
             'mode'=>['required',Rule::in(['link','pdf'])],
             'request_key'=>['required','string','between:8,100',
                 'regex:/^[A-Za-z0-9._-]+$/D'],
-            'message'=>['nullable','string','max:2000'],
+            'message'=>['nullable','string','max:8000'],
         ]);
         if(in_array((string)config('mail.default'),['log','array','null'],true)){
             abort(503,'Invoice email delivery is not configured.');
