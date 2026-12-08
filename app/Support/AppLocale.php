@@ -68,11 +68,21 @@ final class AppLocale
                 'fr'=>'Le paiement est dû à la date indiquée. Veuillez mentionner le numéro de facture lors du paiement. Les travaux supplémentaires figurant sur cette facture sont facturés conformément à l’accord. Contactez-nous pour toute question concernant cette facture.',
                 'de'=>'Die Zahlung ist zum angegebenen Fälligkeitsdatum zu leisten. Bitte geben Sie bei der Zahlung die Rechnungsnummer an. Aufgeführte Zusatzarbeiten werden wie vereinbart berechnet. Kontaktieren Sie uns bei Fragen zur Rechnung.',
                 'it'=>'Il pagamento è dovuto entro la data indicata. Riporta il numero della fattura nel pagamento. I lavori aggiuntivi indicati sono addebitati come concordato. Contattaci per qualsiasi domanda sulla fattura.'][$code],
-            'invoice_email_message' => ['en'=>"Hello {client},\n\nPlease find your invoice {number} attached.\n\nPayment is due by {date}. Please contact us if you have any questions.\n\nBest regards,\nSign2Digital",
-                'fr'=>"Bonjour {client},\n\nVeuillez trouver ci-joint votre facture {number}.\n\nLe paiement est dû le {date}. Contactez-nous si vous avez des questions.\n\nCordialement,\nSign2Digital",
-                'de'=>"Guten Tag {client},\n\nAnbei erhalten Sie Ihre Rechnung {number}.\n\nDie Zahlung ist am {date} fällig. Bei Fragen kontaktieren Sie uns bitte.\n\nFreundliche Grüsse\nSign2Digital",
-                'it'=>"Buongiorno {client},\n\nIn allegato trova la fattura {number}.\n\nIl pagamento è dovuto entro il {date}. Ci contatti per qualsiasi domanda.\n\nCordiali saluti,\nSign2Digital"][$code],
+            'invoice_email_message' => ['en'=>"Hello {client},\n\nPlease find your invoice {number} attached.\n\n{details}\n\nPayment is due by {date}. Please contact us if you have any questions.\n\nBest regards,\n{company}",
+                'fr'=>"Bonjour {client},\n\nVeuillez trouver ci-joint votre facture {number}.\n\n{details}\n\nLe paiement est dû le {date}. Contactez-nous si vous avez des questions.\n\nCordialement,\n{company}",
+                'de'=>"Guten Tag {client},\n\nAnbei erhalten Sie Ihre Rechnung {number}.\n\n{details}\n\nDie Zahlung ist am {date} fällig. Bei Fragen kontaktieren Sie uns bitte.\n\nFreundliche Grüsse\n{company}",
+                'it'=>"Buongiorno {client},\n\nIn allegato trova la fattura {number}.\n\n{details}\n\nIl pagamento è dovuto entro il {date}. Ci contatti per qualsiasi domanda.\n\nCordiali saluti,\n{company}"][$code],
         ];
+    }
+
+    /** Recognize untouched older built-in defaults without replacing user-edited text. */
+    public static function isLegacyInvoiceEmail(string $template): bool
+    {
+        foreach (['en','fr','de','it'] as $locale) {
+            $old=str_replace(["\n\n{details}",'{company}'],['','Sign2Digital'],self::invoiceDefaults($locale)['invoice_email_message']);
+            if (trim($template)===trim($old)) return true;
+        }
+        return false;
     }
 
     /** Only explicitly mapped delivery copy changes; recipient text is inserted unchanged. */
