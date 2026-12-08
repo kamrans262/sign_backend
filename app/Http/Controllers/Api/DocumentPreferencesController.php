@@ -23,9 +23,11 @@ final class DocumentPreferencesController
     public function show(Request $request): JsonResponse
     {
         $row = DB::table('company_document_preferences')->where('company_id', $request->attributes->get('company')->id)->first();
+        $texts=json_decode($row?->texts ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+        if (isset($texts['invoice_email_message']) && \App\Support\AppLocale::isLegacyInvoiceEmail($texts['invoice_email_message'])) unset($texts['invoice_email_message']);
         return $this->response([
             'vat_basis_points' => $row?->vat_basis_points === null ? null : (int) $row->vat_basis_points,
-            'texts' => (object) json_decode($row?->texts ?? '{}', true, flags: JSON_THROW_ON_ERROR),
+            'texts' => (object) $texts,
             'defaults' => \App\Support\AppLocale::invoiceDefaults(\App\Support\AppLocale::forRequest($request)),
         ]);
     }
@@ -50,7 +52,8 @@ final class DocumentPreferencesController
                 preg_match_all('/\{([^{}]+)\}/u', $value, $matches);
                 $allowed = match ($key) {
                     'quote_terms', 'invoice_terms' => ['client', 'date', 'amount'],
-                    'quote_email_message', 'quote_short_message', 'invoice_email_message' => ['client', 'number', 'date', 'amount'],
+                    'quote_email_message', 'quote_short_message' => ['client', 'number', 'date', 'amount'],
+                    'invoice_email_message' => ['client','number','date','amount','details','quotation','job','additional_items','items','amount_due','company'],
                 };
                 if (array_diff($matches[1], $allowed)) {
                     throw ValidationException::withMessages(['texts.'.$key => 'Unsupported template variable.']);
