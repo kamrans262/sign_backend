@@ -17,7 +17,10 @@
     .invoice-pdf-link:focus-visible,.s2d-terms-link:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
     .invoice-pdf-actions { padding:20px; }
     .invoice-signed { margin-top:20px; }
-    .invoice-signed img { display:block; width:auto; max-width:100%; max-height:100px; object-fit:contain; margin:12px 0; }
+    .invoice-signature-fields { padding-top:20px; }
+    .invoice-signature-value { height:80px; display:flex; align-items:flex-end; padding-bottom:8px; color:var(--ink); font-size:13px; overflow-wrap:anywhere; }
+    .invoice-signature-value img { display:block; max-width:100%; max-height:72px; object-fit:contain; object-position:left bottom; }
+    .invoice-signature-fields .signature-caption { color:#667085; }
     .invoice-preview .item-table td:first-child { white-space:pre-wrap; font-size:12px; }
     .invoice-preview .bill-to span,.invoice-preview .date-line span,.invoice-preview .summary-label,.invoice-preview .item-table td { color:#667085; }
     .invoice-preview .item-table td:first-child { color:var(--ink); }
@@ -80,6 +83,26 @@
         @endif
         <div class="summary-row grand-total"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Amount Due') }}</span><span class="summary-amount">{{ $money($details['amount_due_at_issue_minor']) }}</span></div>
     </div>
+    <div class="signature-fields invoice-signature-fields" id="invoice-signature-fields" aria-label="{{ \App\Support\PublicPageText::tr('Customer Signature') }}">
+      <div class="signature-field">
+        <div class="invoice-signature-value">
+          @if($details['customer_signed_at'] && !empty($details['customer_signature_data']))
+            <img src="{{ $details['customer_signature_data'] }}" alt="{{ \App\Support\PublicPageText::tr('Customer Signature') }}">
+          @endif
+        </div>
+        <div class="signature-line"></div>
+        <div class="signature-caption">{{ \App\Support\PublicPageText::tr('Customer Signature') }}</div>
+      </div>
+      <div class="signature-field">
+        <div class="invoice-signature-value">
+          @if($details['customer_signed_at'])
+            {{ $date(\Carbon\CarbonImmutable::parse($details['customer_signed_at'],'UTC')) }}
+          @endif
+        </div>
+        <div class="signature-line"></div>
+        <div class="signature-caption">{{ \App\Support\PublicPageText::tr('Date') }}</div>
+      </div>
+    </div>
     @if(!empty($details['photos']))
     <div class="invoice-photos">
       <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Attached Photos') }}</h2>
@@ -113,9 +136,7 @@
   @if($details['customer_signed_at'])
   <section class="payment-card invoice-signed">
     <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Invoice Signed') }}</h2>
-    @if($details['customer_signature_data'])<img src="{{ $details['customer_signature_data'] }}" alt="{{ \App\Support\PublicPageText::tr('Customer Signature') }}">@endif
-    <p>{{ \App\Support\PublicPageText::tr('Customer Signature') }}: {{ $details['client_name'] }}</p>
-    <p>{{ \App\Support\PublicPageText::tr('Date') }}: {{ \Carbon\CarbonImmutable::parse($details['customer_signed_at'],'UTC')->locale(\App\Support\AppLocale::current())->translatedFormat('j F Y, H:i') }} UTC</p>
+    <p>{{ $details['client_name'] }}</p>
   </section>
   @else
     @if($errors->any())<p role="alert" style="color:#a11">{{ \App\Support\PublicPageText::tr('Please check the signature and acceptance before confirming.') }}</p>@endif

@@ -101,6 +101,7 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->get($path)->assertOk()
             ->assertSee('Invoice Preview')->assertSee('item-table',false)
             ->assertSee('Subtotal')->assertSee('Amount Due')
+            ->assertSeeInOrder(['Amount Due','id="invoice-signature-fields"','Customer Signature','Date','id="invoice-terms"'],false)
             ->assertSee('Read the General Terms and Conditions')
             ->assertSee('href="#invoice-terms"',false)
             ->assertSee('name="consentAccepted"',false)
