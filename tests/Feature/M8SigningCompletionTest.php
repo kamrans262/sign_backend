@@ -352,6 +352,34 @@ class M8SigningCompletionTest extends TestCase
         $this->assertDatabaseHas('signature_requests',
             ['id'=>$record->id, 'status'=>'signed']);
         $this->assertDatabaseCount('signed_document_artifacts', 1);
+
+        // Converting a two-party signed quote preserves only customer ink.
+        $id=(int)$this->postJson('/api/v1/invoices',[
+            'quote_id'=>$quote->id,'invoice_type'=>'final',
+            'invoice_date'=>'2026-11-05','due_date'=>'2026-12-05',
+            'vat_basis_points'=>810,'iban'=>'CH9300762011623852957',
+            'items'=>[
+                ['description'=>'Original work','quantity'=>1,'unit_price_minor'=>12000],
+                ['description'=>'Additional work','quantity'=>1,'unit_price_minor'=>5000],
+            ],
+        ])->assertCreated()->json('data.invoice.id');
+        $url='/api/v1/invoices/'.$id;
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.source_quote_customer_signature.png_base64',base64_encode($this->signaturePng()))
+            ->assertJsonPath('data.source_quote_customer_signature.signed_at',$record->fresh()->signed_at->toIso8601String());
+        $this->postJson($url.'/approve',['confirm'=>true,'lock_version'=>1])->assertOk();
+        $first=$this->postJson($url.'/issue',['confirm'=>true])->assertOk()->json('data.document.sha256');
+        $issue=\Illuminate\Support\Facades\DB::table('service_invoice_issues')
+            ->where('service_invoice_id',$id)->first();
+        $snapshot=json_decode($issue->snapshot,true,512,JSON_THROW_ON_ERROR);
+        $evidence=$snapshot['source_quote_customer_signature'];
+        $this->assertSame(base64_encode($this->signaturePng()),$evidence['png_base64']);
+        $this->assertSame($artifact->signed_pdf_sha256,$evidence['signed_pdf_sha256']);
+        $this->assertArrayNotHasKey('business_signature',$evidence);
+        $this->assertSame($record->fresh()->signed_at->toIso8601String(),$evidence['signed_at']);
+        $this->postJson($url.'/issue',['confirm'=>true])->assertOk()
+            ->assertJsonPath('data.document.sha256',$first);
+        $this->assertSame($signedPdf,Storage::disk('local')->get($artifact->signed_pdf_path));
     }
 
     public function test_remote_issuer_signature_context_and_evidence_cannot_be_forged(): void
