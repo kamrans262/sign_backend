@@ -223,6 +223,26 @@ class M8SigningCompletionTest extends TestCase
             ->assertOk()->assertContent($bytes);
     }
 
+    public function test_french_customer_signing_shows_exact_terms_and_localized_mandatory_consent(): void
+    {
+        Storage::fake('local');
+        [$user,$company,$client]=$this->tenant();
+        [$quote,$source]=$this->approvedQuote($client);
+        $result=$this->postJson('/api/v1/quotes/'.$quote->id.'/signature-requests',[
+            'signer_name'=>'Signing Customer','signer_email'=>'customer@example.test',
+            'delivery'=>'link',
+        ])->assertCreated();
+        $token=basename(parse_url($result->json('data.secure_link'),PHP_URL_PATH));
+        $this->get(route('signing.public.browser',['token'=>$token,'lang'=>'fr']))
+            ->assertOk()
+            ->assertSee('Conditions générales')
+            ->assertSee('Approved fixed terms. Customer must consent.')
+            ->assertSee('J’ai lu le devis approuvé et j’accepte les conditions générales de l’artisan.')
+            ->assertSee('href="#quote-general-terms"',false)
+            ->assertSee('name="consentAccepted" value="1" required',false)
+            ->assertDontSee('I have reviewed this exact approved quote');
+    }
+
     public function test_remote_signing_requires_matching_identifiers_and_consent(): void
     {
         Storage::fake('local');

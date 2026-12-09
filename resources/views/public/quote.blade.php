@@ -106,7 +106,7 @@
     .payment-field span + span { color: var(--placeholder); white-space: pre-wrap; overflow-wrap: anywhere; }
     .terms-section { margin-top: 20px; padding: 0; }
     .terms-section h2 { margin: 0 0 15px; font-size: 15px; font-weight: 600; line-height: 1.4; }
-    .terms-section p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--placeholder); white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
+    .terms-section p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
     /* Same responsive thresholds as Flutter's document sections: bill-to
        stacks when its inner card is below 340px; table narrows below 360px. */
     @media (max-width: 600px) {
@@ -217,15 +217,15 @@
       </div>
       @endif
     </section>
-    <section class="terms-section">
+    <section class="terms-section" id="quote-general-terms">
       <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
       <p>{{ trim((string) $quote->terms) === '' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $quote->terms }}</p>
     </section>
     @if(!empty($businessSignatureDataUrl))
-      <section class="payment-card" aria-label="Business Signature" style="margin-top:20px;padding:20px">
+      <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Business Signature') }}" style="margin-top:20px;padding:20px">
         <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Business Signature') }}</h2>
-        <p class="payment-hint">Signed by {{ $signing->business_signer_name }} on {{ $signing->business_signed_at?->locale(\App\Support\AppLocale::current())->translatedFormat('j F Y, H:i') }}. Awaiting your signature.</p>
-        <img src="{{ $businessSignatureDataUrl }}" alt="Verified business signature" style="display:block;max-width:260px;max-height:100px;object-fit:contain;margin-top:12px">
+        <p class="payment-hint">{{ \App\Support\PublicPageText::tr('Signed by') }} {{ $signing->business_signer_name }} — {{ $signing->business_signed_at?->locale(\App\Support\AppLocale::current())->translatedFormat('j F Y, H:i') }}. {{ \App\Support\PublicPageText::tr('Awaiting your signature.') }}</p>
+        <img src="{{ $businessSignatureDataUrl }}" alt="{{ \App\Support\PublicPageText::tr('Verified business signature') }}" style="display:block;max-width:260px;max-height:100px;object-fit:contain;margin-top:12px">
       </section>
     @endif
     @if(isset($signing) && isset($signingToken))

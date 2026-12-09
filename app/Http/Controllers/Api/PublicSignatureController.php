@@ -208,7 +208,7 @@ final class PublicSignatureController extends Controller
         ],$request);
         $delivered=$this->completion->emailFinalPdf($artifact);
         if (!$request->expectsJson()) {
-            return Redirect::route('signing.public.receipt.browser',['token'=>$token],303);
+            return Redirect::route('signing.public.receipt.browser',['token'=>$token,'lang'=>\App\Support\AppLocale::current()],303);
         }
         return response()->json($this->completion->receipt($artifact)+[
             'emailDelivered'=>$delivered,

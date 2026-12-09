@@ -1,8 +1,9 @@
 <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Customer Signature') }}" style="margin-top:20px;padding:20px">
   <h2 class="section-title" style="font-size:18px">{{ \App\Support\PublicPageText::tr('Customer Signature') }}</h2>
-  <p class="payment-hint" style="margin-top:10px">Review the approved {{ isset($addendum) ? 'addendum' : 'quote' }} and its terms above. Sign as {{ $signing->signer_name }} using the same signature options as Sign2Digital.</p>
+  <p class="payment-hint" style="margin-top:10px">{{ \App\Support\PublicPageText::tr(isset($addendum) ? 'Please review the approved addendum and its terms before signing.' : 'Please review the approved quote and the tradesperson’s General Terms and Conditions before signing.') }}</p>
+  <p class="payment-hint">{{ \App\Support\PublicPageText::tr('Signing as:') }} {{ $signing->signer_name }}</p>
 
-  <form id="sign2digital-signing" method="post" action="{{ isset($addendum) ? route('addenda.public.submit',['token'=>$signingToken]) : route('signing.public.submit.browser', ['token'=>$signingToken]) }}" autocomplete="off">
+  <form id="sign2digital-signing" method="post" action="{{ isset($addendum) ? route('addenda.public.submit',['token'=>$signingToken,'lang'=>\App\Support\AppLocale::current()]) : route('signing.public.submit.browser', ['token'=>$signingToken,'lang'=>\App\Support\AppLocale::current()]) }}" autocomplete="off">
     @csrf
     @if(isset($addendum))
       <input type="hidden" name="addendumId" value="{{ $addendum->id }}">
@@ -18,7 +19,7 @@
     <input type="hidden" name="signaturePngBase64" id="s2d-signature-image" value="">
     <input type="hidden" name="capturedAt" id="s2d-captured-at" value="">
 
-    <div class="s2d-tabs" aria-label="Signature method">
+    <div class="s2d-tabs" aria-label="{{ \App\Support\PublicPageText::tr('Signature method') }}">
       <button type="button" data-sign-method="draw" class="s2d-tab is-active" aria-pressed="true">{{ \App\Support\PublicPageText::tr('Draw') }}</button>
       <button type="button" data-sign-method="type" class="s2d-tab" aria-pressed="false">{{ \App\Support\PublicPageText::tr('Type') }}</button>
       <button type="button" data-sign-method="upload" class="s2d-tab" aria-pressed="false">{{ \App\Support\PublicPageText::tr('Upload') }}</button>
@@ -32,13 +33,16 @@
       <input type="file" id="s2d-upload-file" class="s2d-input" accept="image/png">
     </div>
     <div class="s2d-canvas-container">
-      <canvas id="s2d-pad" width="900" height="250" aria-label="Draw or preview your signature">{{ \App\Support\PublicPageText::tr('Signature canvas is not available.') }}</canvas>
+      <canvas id="s2d-pad" width="900" height="250" aria-label="{{ \App\Support\PublicPageText::tr('Draw or preview your signature') }}">{{ \App\Support\PublicPageText::tr('Signature canvas is not available.') }}</canvas>
       <button type="button" id="s2d-clear" class="s2d-clear">{{ \App\Support\PublicPageText::tr('Clear Signature') }}</button>
     </div>
 
+    @unless(isset($addendum))
+      <a class="s2d-terms-link" href="#quote-general-terms">{{ \App\Support\PublicPageText::tr('Read the General Terms and Conditions') }}</a>
+    @endunless
     <label class="s2d-consent">
       <input type="checkbox" name="consentAccepted" value="1" required>
-      <span>I have reviewed this exact approved {{ isset($addendum) ? 'addendum' : 'quote' }} and its terms and agree to sign electronically.</span>
+      <span>{{ \App\Support\PublicPageText::tr(isset($addendum) ? 'I have reviewed the approved addendum and accept its terms. I agree to sign it electronically.' : 'I have read the approved quote and accept the tradesperson’s General Terms and Conditions. I agree to sign this quote electronically.') }}</span>
     </label>
     <p id="s2d-warning" role="alert" class="s2d-warning" hidden></p>
     <button type="submit" id="s2d-submit" class="s2d-submit">{{ \App\Support\PublicPageText::tr('Confirm Signature') }}</button>
@@ -53,6 +57,7 @@
   .s2d-canvas-container { background:rgba(138,154,168,.08); border:1px solid var(--table-lines); border-radius:10px; overflow:hidden; }
   #s2d-pad { display:block; width:100%; height:auto; touch-action:none; cursor:crosshair; }
   .s2d-clear { border:0; background:transparent; color:var(--primary); font:600 13px Inter,Arial,sans-serif; padding:10px 14px; cursor:pointer; }
+  .s2d-terms-link { display:inline-block; margin-top:16px; color:var(--primary); font-size:14px; text-decoration:underline; }
   .s2d-consent { display:flex; gap:12px; align-items:flex-start; margin:20px 0; font-size:14px; line-height:1.5; }
   .s2d-consent input { width:18px; height:18px; flex:0 0 18px; accent-color:var(--primary); margin-top:2px; }
   .s2d-submit { width:100%; min-height:48px; border:0; border-radius:10px; background:var(--primary); color:#fff; font:600 16px Inter,Arial,sans-serif; cursor:pointer; }
@@ -131,7 +136,7 @@
     clean(); uploaded=false; const file=uploadFile.files && uploadFile.files[0];
     if(!file)return;
     if(file.type!=='image/png'||file.size>300*1024||file.size<200) {
-      showError('Upload a PNG signature under 300 KB.');return;
+      showError(@json(\App\Support\PublicPageText::tr('Upload a PNG signature under 300 KB.')));return;
     }
     const image=new Image();
     const url=URL.createObjectURL(file);
@@ -140,10 +145,10 @@
         image.onload=resolve;image.onerror=reject;image.src=url;
       });
       if(image.width<60||image.height<24||image.width>2400||image.height>1200) {
-        showError('Invalid signature image dimensions.');return;
+        showError(@json(\App\Support\PublicPageText::tr('Invalid signature image dimensions.')));return;
       }
       context.drawImage(image,20,15,860,220);marked=true;uploaded=true;hideError();
-    } catch {showError('Unable to read this signature image.');}
+    } catch {showError(@json(\App\Support\PublicPageText::tr('Unable to read this signature image.')));}
     finally {URL.revokeObjectURL(url);}
   });
   document.getElementById('s2d-clear').addEventListener('click',()=>{
@@ -152,18 +157,18 @@
   form.addEventListener('submit',e=>{
     hideError();
     if(!marked || (method.value==='upload'&&!uploaded)) {
-      e.preventDefault();showError('Please add a signature before confirming.');return;
+      e.preventDefault();showError(@json(\App\Support\PublicPageText::tr('Please add a signature before confirming.')));return;
     }
     if(method.value==='type'&&!name.value.trim()) {
-      e.preventDefault();showError('Please type your full name.');return;
+      e.preventDefault();showError(@json(\App\Support\PublicPageText::tr('Please type your full name.')));return;
     }
     const data=canvas.toDataURL('image/png').split(',')[1];
     if(!data || data.length>410000) {
-      e.preventDefault();showError('Your signature image is too large.');return;
+      e.preventDefault();showError(@json(\App\Support\PublicPageText::tr('Your signature image is too large.')));return;
     }
     document.getElementById('s2d-signature-image').value=data;
     document.getElementById('s2d-captured-at').value=new Date().toISOString();
-    submit.disabled=true;submit.textContent='Confirming…';
+    submit.disabled=true;submit.textContent=@json(\App\Support\PublicPageText::tr('Confirming…'));
   });
 })();
 </script>
