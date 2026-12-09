@@ -80,7 +80,7 @@ final class InvoiceDocumentService
             'client_email'=>$record['client_email'],
             'billing_address'=>$record['billing_address'],
             'invoice_date'=>$record['invoice_date'],'due_date'=>$record['due_date'],
-            'currency'=>'CHF','iban'=>$record['iban']?:($company->iban??''),
+            'currency'=>'CHF','iban'=>$record['iban'],
             'vat_basis_points'=>(int)$record['vat_basis_points'],
             'subtotal_minor'=>$subtotal,'vat_minor'=>(int)$record['vat_minor'],
             'total_minor'=>(int)$record['total_minor'],
@@ -324,28 +324,32 @@ final class InvoiceDocumentService
                 $pdf->SetY($y+$height+$gap);
             }
         }
-        $pdf->Ln(7.0556);
-        if($pdf->GetY()>245)$pdf->AddPage();
-        $startY=$pdf->GetY();
-        $pdf->SetFont('Arial','B',14);
-        $pdf->SetTextColor(...$ink);
-        $pdf->SetX($cardInset);
-        $pdf->Cell($cardWidth-14.1111,8,$t('Payment Details'),0,1);
-        $pdf->SetFont('Arial','',12);
-        $pdf->SetX($cardInset);
-        $pdf->Cell($cardWidth-14.1111,6,$t('Payment QR unavailable'),0,1);
-        $pdf->SetTextColor(...$grey);
-        $pdf->SetFont('Arial','',10);
-        $pdf->Ln(4);
-        $pdf->SetX($cardInset);
-        $pdf->MultiCell($cardWidth-14.1111,5,'IBAN: '.self::label((string)$s['iban']));
-        $pdf->SetX($cardInset);
-        $pdf->MultiCell($cardWidth-14.1111,5,$t('Reference:').' '.self::label($s['number']));
-        $payBottom=$pdf->GetY()+5.29;
-        $pdf->SetDrawColor(228,234,240);
-        $pdf->quotationCard($pageInset,$startY-5.29,$cardWidth,
-            $payBottom-$startY+5.29);
-        $pdf->SetY($payBottom+7.0556);
+        if(trim((string)$s['iban'])!=='') {
+            $pdf->Ln(7.0556);
+            if($pdf->GetY()>245)$pdf->AddPage();
+            $startY=$pdf->GetY();
+            $pdf->SetFont('Arial','B',14);
+            $pdf->SetTextColor(...$ink);
+            $pdf->SetX($cardInset);
+            $pdf->Cell($cardWidth-14.1111,8,$t('Payment Details'),0,1);
+            $pdf->SetFont('Arial','',12);
+            $pdf->SetX($cardInset);
+            $pdf->Cell($cardWidth-14.1111,6,$t('Payment QR unavailable'),0,1);
+            $pdf->SetTextColor(...$grey);
+            $pdf->SetFont('Arial','',10);
+            $pdf->Ln(4);
+            $pdf->SetX($cardInset);
+            $pdf->MultiCell($cardWidth-14.1111,5,'IBAN: '.self::label((string)$s['iban']));
+            $pdf->SetX($cardInset);
+            $pdf->MultiCell($cardWidth-14.1111,5,$t('Reference:').' '.self::label($s['number']));
+            $payBottom=$pdf->GetY()+5.29;
+            $pdf->SetDrawColor(228,234,240);
+            $pdf->quotationCard($pageInset,$startY-5.29,$cardWidth,
+                $payBottom-$startY+5.29);
+            $pdf->SetY($payBottom+7.0556);
+        } else {
+            $pdf->Ln(7.0556);
+        }
 
         // Preserve the exact notes and terms; fresh customer signing is separate.
         if($s['notes']) {

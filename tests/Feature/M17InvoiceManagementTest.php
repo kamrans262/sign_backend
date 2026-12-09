@@ -156,10 +156,13 @@ final class M17InvoiceManagementTest extends TestCase
         $id=(int)$this->postJson('/api/v1/invoices',$fields)->assertCreated()
             ->assertJsonPath('data.invoice.client_id',$client->id)
             ->assertJsonPath('data.invoice.job_id',null)
+            ->assertJsonPath('data.invoice.iban','')
             ->assertJsonPath('data.invoice.total_minor',5405)
             ->json('data.invoice.id');
         $this->postJson('/api/v1/invoices/'.$id.'/approve',['confirm'=>true,'lock_version'=>1])->assertOk();
         $this->postJson('/api/v1/invoices/'.$id.'/issue',['confirm'=>true])->assertOk();
+        $issue=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
+        $this->assertSame('',json_decode($issue->snapshot,true)['iban']);
         config()->set('mail.default','smtp');
         \Illuminate\Support\Facades\Mail::fake();
         $this->postJson('/api/v1/invoices/'.$id.'/send',[

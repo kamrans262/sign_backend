@@ -356,6 +356,17 @@ final class InvoiceService
             'request_key'=>['nullable','string','between:8,100','regex:/^[A-Za-z0-9._-]+$/D'],
             'lock_version'=>[$id===null?'nullable':'required','integer','min:1'],
         ]);
+        // Empty IBAN is valid. Only supplied bank details need a checksum.
+        $iban=strtoupper(preg_replace('/\s+/u','',(string)($fields['iban']??''))??'');
+        if($iban!==''){
+            abort_unless(preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/D',$iban)===1,422,'Enter a valid IBAN or leave it blank.');
+            $remainder=0;
+            foreach(str_split(substr($iban,4).substr($iban,0,4)) as $char){
+                $digits=ctype_alpha($char)?(string)(ord($char)-55):$char;
+                foreach(str_split($digits) as $digit)$remainder=($remainder*10+(int)$digit)%97;
+            }
+            abort_unless($remainder===1,422,'Enter a valid IBAN or leave it blank.');
+        }
         $subtotal=0;$items=[];
         foreach($fields['items'] as $i=>$item){
             $price=(int)$item['unit_price_minor'];
