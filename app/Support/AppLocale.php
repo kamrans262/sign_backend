@@ -177,6 +177,9 @@ final class AppLocale
 
     /** Static labels only; user-entered or API content must not be passed here. */
     private const LABELS = [
+        'Customer signature on original quotation' => ['fr'=>'Signature du client sur le devis original','de'=>'Kundenunterschrift auf dem ursprünglichen Angebot','it'=>'Firma del cliente sul preventivo originale'],
+        'Original signing date:' => ['fr'=>'Date de signature originale :','de'=>'Ursprüngliches Unterschriftsdatum:','it'=>'Data della firma originale:'],
+        'This signature relates to the original quotation only, not to the invoice or additional work.' => ['fr'=>'Cette signature concerne uniquement le devis original, et non la facture ou les travaux supplémentaires.','de'=>'Diese Unterschrift gilt nur für das ursprüngliche Angebot, nicht für die Rechnung oder Zusatzarbeiten.','it'=>'Questa firma riguarda solo il preventivo originale, non la fattura o i lavori aggiuntivi.'],
         'Invoice' => ['fr'=>'Facture','de'=>'Rechnung','it'=>'Fattura'],
         'Document' => ['fr'=>'Document','de'=>'Dokument','it'=>'Documento'],
         'Addendum' => ['fr'=>'Avenant','de'=>'Nachtrag','it'=>'Addendum'],

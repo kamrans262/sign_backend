@@ -80,7 +80,7 @@ final class SignedDocumentController extends Controller
     {
         $artifact = SignedDocumentArtifact::query()
             ->where('company_id', $this->companyId($request))
-            ->where('service_quote_id', $quote)->with('request')->latest('id')->firstOrFail();
+            ->where('service_quote_id', $quote)->with('request.quote')->latest('id')->firstOrFail();
         $this->completion->bytes($artifact);
         $signer = collect($artifact->evidence['signers'] ?? [])
             ->first(fn($item) => strcasecmp($item['role'] ?? '', 'Customer') === 0);
@@ -94,6 +94,8 @@ final class SignedDocumentController extends Controller
         $png = str_starts_with($ink, "\x89PNG\r\n\x1a\n");
         return response()->json(['data'=>[
             'quote_id'=>$artifact->service_quote_id,
+            'quote_number'=>$artifact->request->quote?->custom_quote_number ?: $artifact->request->quote?->reference_number,
+            'evidence_sha256'=>$signer['evidence_sha256'],
             'signed_pdf_sha256'=>$artifact->signed_pdf_sha256,
             'signed_at'=>$artifact->request->signed_at->toIso8601String(),
             'png_base64'=>$png ? base64_encode($ink) : null,

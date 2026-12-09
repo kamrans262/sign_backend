@@ -88,6 +88,7 @@ final class InvoiceDocumentService
             'received_minor'=>(int)$record['received_minor'],
             'amount_due_at_issue_minor'=>(int)$record['amount_due_minor'],
             'source_quote_id'=>$record['quote_id'],
+            'source_quote_customer_signature'=>$detail['source_quote_customer_signature']??null,
             'source_addenda_ids'=>$record['source_addenda_ids'],
             'items'=>$items,'deposits'=>$deposits,
             'email_context'=>InvoiceEmailContent::sourceContext($invoice,$items),
@@ -346,8 +347,8 @@ final class InvoiceDocumentService
             $payBottom-$startY+5.29);
         $pdf->SetY($payBottom+7.0556);
 
-        // Preserve the exact notes and terms without introducing quote
-        // signature fields into an invoice.
+        // Preserve the exact notes and terms. Any original quote signature is
+        // shown separately as evidence, never as invoice acceptance.
         if($s['notes']) {
             $pdf->SetTextColor(...$ink);
             $pdf->SetFont('Arial','B',11);
@@ -364,6 +365,46 @@ final class InvoiceDocumentService
             $pdf->SetTextColor(...$grey);
             $pdf->SetFont('Arial','',10);
             $pdf->MultiCell($cardWidth,6,self::label($s['terms'],650));
+        }
+
+        $signature=$s['source_quote_customer_signature']??null;
+        if($signature!==null){
+            if($pdf->GetY()+55>270)$pdf->AddPage();
+            $pdf->Ln(8);
+            $pdf->SetTextColor(...$ink);
+            $pdf->SetFont('Arial','B',11);
+            $pdf->MultiCell($cardWidth,7,$t('Customer signature on original quotation').' - '.self::label($signature['quote_number']));
+            $pdf->SetFont('Arial','',10);
+            $pdf->MultiCell($cardWidth,5,$t('Original signing date:').' '.self::label(\Carbon\CarbonImmutable::parse($signature['signed_at'])->utc()->format('d/m/Y')));
+            $x=$pdf->GetX(); $y=$pdf->GetY()+2;
+            $pdf->SetDrawColor(...$ink);
+            if(!empty($signature['png_base64'])){
+                $bytes=base64_decode($signature['png_base64'],true);
+                abort_unless(is_string($bytes)&&hash_equals($signature['evidence_sha256'],hash('sha256',$bytes)),503,'Customer signature checksum mismatch.');
+                SignedPdfService::validatePng($bytes);
+                $tmp=tempnam(sys_get_temp_dir(),'s2d-inv-sign-');
+                abort_unless($tmp!==false,503,'Unable to render original customer signature.');
+                try{
+                    abort_unless(file_put_contents($tmp,$bytes)===strlen($bytes),503);
+                    $size=getimagesizefromstring($bytes);
+                    $scale=min(65/$size[0],20/$size[1]);
+                    $pdf->Image($tmp,$x,$y,$size[0]*$scale,$size[1]*$scale,'PNG');
+                }finally{@unlink($tmp);}
+            }else{
+                $pdf->SetLineWidth(.4);
+                foreach($signature['strokes']??[] as $stroke){
+                    $previous=null;
+                    foreach($stroke as $point){
+                        $current=[$x+65*(float)$point['x'],$y+20*(float)$point['y']];
+                        if($previous)$pdf->Line($previous[0],$previous[1],$current[0],$current[1]);
+                        $previous=$current;
+                    }
+                }
+            }
+            $pdf->SetY($y+23);
+            $pdf->SetTextColor(...$grey);
+            $pdf->SetFont('Arial','',9);
+            $pdf->MultiCell($cardWidth,5,$t('This signature relates to the original quotation only, not to the invoice or additional work.'));
         }
 
         $bytes=$pdf->Output('S');
