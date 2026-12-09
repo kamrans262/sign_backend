@@ -543,12 +543,38 @@ final class InvoiceDocumentService
         $issue=$this->customerIssue($token);
         $s=$this->verifiedSnapshot($issue);
         $signed=$this->signedRow($issue);
-        return ['number'=>$s['number'],'company_name'=>$s['company_name'],
-            'terms'=>$s['terms']??'', 'source_sha256'=>$issue->pdf_sha256,
-            'customer_signed_at'=>$signed?->signed_at,
-            'client_name'=>$s['client_name'],'invoice_date'=>$s['invoice_date'],
-            'due_date'=>$s['due_date'],'total_minor'=>$s['total_minor'],
-            'amount_due_at_issue_minor'=>$s['amount_due_at_issue_minor']];
+        // Only expose the fields frozen into the issued invoice; never render
+        // mutable live invoice rows, internal storage paths or delivery metadata.
+        $details=array_intersect_key($s,array_flip([
+            'number','company_name','company_address','company_vat','client_name',
+            'client_email','billing_address','invoice_date','due_date','currency',
+            'iban','items','subtotal_minor','vat_minor','vat_basis_points',
+            'total_minor','deposit_paid_minor','received_minor','amount_due_at_issue_minor',
+            'terms','notes','job','job_reference',
+        ]));
+        $details['terms']=$s['terms']??'';
+        $details['source_sha256']=$issue->pdf_sha256;
+        $details['customer_signed_at']=$signed?->signed_at;
+        $details['customer_signature_data']=null;
+        $details['photos']=array_map(fn($photo)=>['id'=>(int)$photo['id']],$s['photos']??[]);
+        if($signed){
+            $ink=Storage::disk('local')->get($signed->signature_path);
+            abort_unless(is_string($ink)&&hash_equals($signed->signature_sha256,hash('sha256',$ink)),409,'Customer signature integrity failed.');
+            $details['customer_signature_data']='data:image/png;base64,'.base64_encode($ink);
+        }
+        return $details;
+    }
+
+    public function customerPhoto(string $token,int $attachment): array
+    {
+        $issue=$this->customerIssue($token);
+        $snapshot=$this->verifiedSnapshot($issue);
+        $photo=collect($snapshot['photos']??[])->first(fn($item)=>(int)$item['id']===$attachment);
+        abort_unless($photo!==null,404);
+        $file=$this->invoices->attachmentFile((int)$issue->company_id,(int)$issue->service_invoice_id,$attachment);
+        abort_unless(in_array($file['mime'],['image/jpeg','image/png'],true)
+            &&hash_equals($photo['sha256'],hash('sha256',$file['bytes'])),409,'Invoice photo changed.');
+        return $file;
     }
 
     public function customerPdf(string $token): array

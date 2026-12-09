@@ -6,6 +6,12 @@ namespace App\Support;
 final class PublicPageText
 {
     private const LABELS = [
+        'Invoice Preview' => ['fr'=>'Aperçu de la facture','de'=>'Rechnungsvorschau','it'=>'Anteprima fattura'],
+        'Deposit Paid' => ['fr'=>'Acompte payé','de'=>'Anzahlung bezahlt','it'=>'Acconto versato'],
+        'Amount Received' => ['fr'=>'Montant reçu','de'=>'Erhaltener Betrag','it'=>'Importo ricevuto'],
+        'Amount Due' => ['fr'=>'Montant dû','de'=>'Fälliger Betrag','it'=>'Importo dovuto'],
+        'Attached Photos' => ['fr'=>'Photos jointes','de'=>'Beigefügte Fotos','it'=>'Foto allegate'],
+        'Please review the invoice and its terms before signing.' => ['fr'=>'Veuillez lire la facture et ses conditions générales avant de signer.','de'=>'Bitte lesen Sie die Rechnung und ihre Bedingungen vor der Unterschrift sorgfältig durch.','it'=>'Prima di firmare, leggi la fattura e le sue condizioni generali.'],
         'I have reviewed this invoice and accept its General Terms and Conditions. I agree to sign electronically.' => ['fr'=>'J’ai lu cette facture et j’accepte ses conditions générales. J’accepte de la signer électroniquement.','de'=>'Ich habe diese Rechnung gelesen und akzeptiere ihre allgemeinen Geschäftsbedingungen. Ich stimme der elektronischen Unterzeichnung zu.','it'=>'Ho letto questa fattura e accetto le sue condizioni generali. Acconsento a firmarla elettronicamente.'],
         'Review the official PDF before signing.' => ['fr'=>'Consultez le PDF officiel avant de signer.','de'=>'Prüfen Sie das offizielle PDF vor der Unterschrift.','it'=>'Consulta il PDF ufficiale prima di firmare.'],
         'Invoice Signed' => ['fr'=>'Facture signée','de'=>'Rechnung unterschrieben','it'=>'Fattura firmata'],

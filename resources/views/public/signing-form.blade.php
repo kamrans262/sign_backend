@@ -1,7 +1,7 @@
 <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Customer Signature') }}" style="margin-top:20px;padding:20px">
   <h2 class="section-title" style="font-size:18px">{{ \App\Support\PublicPageText::tr('Customer Signature') }}</h2>
   @if(!empty($invoiceSigning))
-  <p class="payment-hint">{{ \App\Support\PublicPageText::tr('Review the official PDF before signing.') }}</p>
+  <p class="payment-hint" style="margin-top:10px">{{ \App\Support\PublicPageText::tr('Please review the invoice and its terms before signing.') }}</p>
   <p class="payment-hint">{{ \App\Support\PublicPageText::tr('Signing as:') }} {{ $details['client_name'] }}</p>
   @else
   <p class="payment-hint" style="margin-top:10px">{{ \App\Support\PublicPageText::tr(isset($addendum) ? 'Please review the approved addendum and its terms before signing.' : 'Please review the approved quote and the tradesperson’s General Terms and Conditions before signing.') }}</p>
@@ -47,7 +47,7 @@
     </div>
 
     @if(!empty($invoiceSigning))
-      <a class="s2d-terms-link" href="#invoice-terms">{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</a>
+      <a class="s2d-terms-link" href="#invoice-terms">{{ \App\Support\PublicPageText::tr('Read the General Terms and Conditions') }}</a>
     @elseif(!isset($addendum))
       <a class="s2d-terms-link" href="#quote-general-terms">{{ \App\Support\PublicPageText::tr('Read the General Terms and Conditions') }}</a>
     @endif
@@ -68,7 +68,7 @@
   .s2d-canvas-container { background:rgba(138,154,168,.08); border:1px solid var(--table-lines); border-radius:10px; overflow:hidden; }
   #s2d-pad { display:block; width:100%; height:auto; touch-action:none; cursor:crosshair; }
   .s2d-clear { border:0; background:transparent; color:var(--primary); font:600 13px Inter,Arial,sans-serif; padding:10px 14px; cursor:pointer; }
-  .s2d-terms-link { display:inline-block; margin-top:16px; color:var(--primary); font-size:14px; text-decoration:underline; }
+  .s2d-terms-link { display:inline-block; margin-top:16px; padding:0; background:transparent; color:var(--primary); font-size:14px; font-weight:600; text-decoration:underline; }
   .s2d-consent { display:flex; gap:12px; align-items:flex-start; margin:20px 0; font-size:14px; line-height:1.5; }
   .s2d-consent input { width:18px; height:18px; flex:0 0 18px; accent-color:var(--primary); margin-top:2px; }
   .s2d-submit { width:100%; min-height:48px; border:0; border-radius:10px; background:var(--primary); color:#fff; font:600 16px Inter,Arial,sans-serif; cursor:pointer; }

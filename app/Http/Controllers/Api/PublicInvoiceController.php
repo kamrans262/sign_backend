@@ -25,6 +25,15 @@ final class PublicInvoiceController extends Controller
         return redirect()->route('invoices.customer',['token'=>$token,'lang'=>\App\Support\AppLocale::current()],303);
     }
 
+    public function photo(Request $request,string $token,int $attachment)
+    {
+        $file=$this->documents->customerPhoto($token,$attachment);
+        return response($file['bytes'],200,[
+            'Content-Type'=>$file['mime'],'Cache-Control'=>'private, no-store, max-age=0',
+            'X-Content-Type-Options'=>'nosniff','Referrer-Policy'=>'no-referrer',
+        ]);
+    }
+
     public function pdf(Request $request,string $token)
     {
         $pdf=$this->documents->customerPdf($token);

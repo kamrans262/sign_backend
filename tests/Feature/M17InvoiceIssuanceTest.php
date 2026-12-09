@@ -98,7 +98,18 @@ final class M17InvoiceIssuanceTest extends TestCase
             'token_sha256'=>hash('sha256',$token),'company_id'=>$company->id]);
         $this->assertDatabaseMissing('service_invoice_customer_links',[
             'token_sha256'=>$token]);
-        $this->get($path)->assertOk()->assertSee('Invoice');
+        $this->get($path)->assertOk()
+            ->assertSee('Invoice Preview')->assertSee('item-table',false)
+            ->assertSee('Subtotal')->assertSee('Amount Due')
+            ->assertSee('Read the General Terms and Conditions')
+            ->assertSee('href="#invoice-terms"',false)
+            ->assertSee('name="consentAccepted"',false)
+            ->assertDontSee('Business Signature');
+        $this->get($path.'?lang=fr')->assertOk()
+            ->assertSee('Aperçu de la facture')
+            ->assertSee('Montant dû')
+            ->assertSee('Lire les conditions générales de l’artisan');
+        $this->get($path.'/photos/999999')->assertNotFound();
         $linkedPdf=$this->get($path.'/pdf')->assertOk()
             ->assertHeader('Content-Type','application/pdf')
             ->baseResponse->getContent();

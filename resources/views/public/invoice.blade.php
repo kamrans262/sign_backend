@@ -1,34 +1,126 @@
 <!doctype html>
 <html lang="{{ \App\Support\AppLocale::current() }}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>{{ \App\Support\PublicPageText::tr('Sign2Digital Invoice') }}</title>
-<style>:root{--primary:#166282;--ink:#122536;--table-lines:#D9E2EA}body{font-family:Inter,-apple-system,BlinkMacSystemFont,Arial,sans-serif;color:#122536;background:#fff;margin:0}
-main{max-width:700px;margin:50px auto;padding:20px}h1{font-size:28px;color:#166282}
-section{border:1px solid #D9E2EA;border-radius:10px;padding:20px}
-dl{display:grid;grid-template-columns:1fr 1fr;gap:12px}dt{color:#667085;font-size:13px}
-dd{margin:4px 0 0;font-weight:600}a{display:inline-block;background:#166282;color:#fff;
-text-decoration:none;padding:12px 22px;border-radius:10px;margin-top:20px}
-small{color:#667085}@media(max-width:480px){dl{grid-template-columns:1fr}main{margin:20px auto}}</style>
-</head><body><main><h1>{{ \App\Support\PublicPageText::tr('Invoice') }}</h1><section>
-<h2>{{ $details['number'] }}</h2><dl>
-<div><dt>{{ \App\Support\PublicPageText::tr('From') }}</dt><dd>{{ $details['company_name'] }}</dd></div>
-<div><dt>{{ \App\Support\PublicPageText::tr('To') }}</dt><dd>{{ $details['client_name'] }}</dd></div>
-<div><dt>{{ \App\Support\PublicPageText::tr('Invoice date') }}</dt><dd>{{ $details['invoice_date'] }}</dd></div>
-<div><dt>{{ \App\Support\PublicPageText::tr('Due date') }}</dt><dd>{{ $details['due_date'] }}</dd></div>
-<div><dt>{{ \App\Support\PublicPageText::tr('Total') }}</dt><dd>CHF {{ number_format($details['total_minor'] / 100, 2) }}</dd></div>
-<div><dt>{{ \App\Support\PublicPageText::tr('At issue') }}</dt><dd>CHF {{ number_format($details['amount_due_at_issue_minor'] / 100, 2) }}</dd></div>
-</dl><a href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}">{{ \App\Support\PublicPageText::tr('View official PDF') }}</a>
-<p><small>{{ \App\Support\PublicPageText::tr('Review the official PDF before signing.') }}</small></p>
-</section>
-<section id="invoice-terms" style="margin-top:20px">
-<h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
-<p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $details['terms'] ?: \App\Support\PublicPageText::tr('No terms and conditions have been provided.') }}</p>
-</section>
-@if($details['customer_signed_at'])
-<section style="margin-top:20px"><h2>{{ \App\Support\PublicPageText::tr('Invoice Signed') }}</h2>
-<p>{{ \App\Support\PublicPageText::tr('Date') }}: {{ \Carbon\CarbonImmutable::parse($details['customer_signed_at'],'UTC')->format('d/m/Y H:i') }} UTC</p></section>
-@else
-@if($errors->any())<p role="alert" style="color:#a11">{{ \App\Support\PublicPageText::tr('Please check the signature and acceptance before confirming.') }}</p>@endif
-@include('public.signing-form',['invoiceSigning'=>true])
-@endif
-</main></body></html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ \App\Support\PublicPageText::tr('Invoice') }} {{ $details['number'] }} | Sign2Digital</title>
+  @include('public.financial-document-styles')
+  <style>
+    .document-top .issuer { display:block; margin-top:12px; line-height:1.45; overflow-wrap:anywhere; }
+    .issuer span { display:block; color:var(--placeholder); font-size:12px; white-space:pre-line; }
+    .invoice-photos { padding:20px; }
+    .invoice-photo-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:10px; }
+    .invoice-photo-grid img { width:100%; height:110px; object-fit:contain; border-radius:6px; }
+    .invoice-pdf-link { display:inline-flex; justify-content:center; align-items:center; min-height:44px; padding:10px 18px; border:1px solid var(--primary); border-radius:10px; color:var(--primary); background:#fff; text-decoration:none; font-weight:600; }
+    .invoice-pdf-link:focus-visible,.s2d-terms-link:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+    .invoice-pdf-actions { padding:20px; }
+    .invoice-signed { margin-top:20px; }
+    .invoice-signed img { display:block; width:auto; max-width:100%; max-height:100px; object-fit:contain; margin:12px 0; }
+    .invoice-preview .item-table td:first-child { white-space:pre-wrap; font-size:12px; }
+    .invoice-preview .bill-to span,.invoice-preview .date-line span,.invoice-preview .summary-label,.invoice-preview .item-table td { color:#667085; }
+    .invoice-preview .item-table td:first-child { color:var(--ink); }
+    .invoice-preview .summary-row.grand-total .summary-label { color:#fff; }
+    @media(max-width:401px){ .invoice-preview .item-table td:first-child { font-size:10px; } .invoice-preview .summary { width:88%; } .invoice-preview .summary-amount { white-space:normal; } }
+    @media print { .invoice-pdf-actions { display:none; } }
+  </style>
+</head>
+@php
+  $money = static fn($minor) => ($details['currency']??'CHF').' '.number_format($minor/100,2);
+  $date = static fn($value) => \Carbon\CarbonImmutable::parse($value)->locale(\App\Support\AppLocale::current())->translatedFormat('j F Y');
+@endphp
+<body>
+<header class="screen-header"><h1>{{ \App\Support\PublicPageText::tr('Invoice Preview') }}</h1></header>
+<main class="invoice-preview">
+  <section class="document-card" aria-label="{{ \App\Support\PublicPageText::tr('Invoice') }}">
+    <div class="document-top">
+      <div style="min-width:0;flex:1">
+        <img class="document-logo" src="{{ route('admin.asset',['file'=>'logo.png'],false) }}" width="132" height="43" alt="Sign2Digital">
+        <div class="issuer">
+          <strong>{{ $details['company_name'] }}</strong>
+          @if(!empty($details['company_address']))<span>{{ $details['company_address'] }}</span>@endif
+          @if(!empty($details['company_vat']))<span>{{ \App\Support\PublicPageText::tr('VAT') }}: {{ $details['company_vat'] }}</span>@endif
+        </div>
+      </div>
+      <div class="document-id">
+        <div class="document-type">{{ \App\Support\PublicPageText::tr('Invoice') }}</div>
+        <div class="document-number">{{ $details['number'] }}</div>
+      </div>
+    </div>
+    <div class="billing-section">
+      <div class="bill-to">
+        <strong>{{ \App\Support\PublicPageText::tr('Bill To:') }}</strong>
+        <span>{{ $details['client_name'] }}</span>
+        @if(!empty($details['billing_address']))<span>{{ $details['billing_address'] }}</span>@endif
+        @if(!empty($details['client_email']))<span>{{ $details['client_email'] }}</span>@endif
+        @if(!empty($details['job']))<span>{{ $details['job'] }}</span>@endif
+      </div>
+      <div class="dates">
+        <div class="date-line"><strong>{{ \App\Support\PublicPageText::tr('Invoice date') }}</strong><span>{{ $date($details['invoice_date']) }}</span></div>
+        <div class="date-line"><strong>{{ \App\Support\PublicPageText::tr('Due date') }}</strong><span>{{ $date($details['due_date']) }}</span></div>
+      </div>
+    </div>
+    <table class="item-table" aria-label="{{ \App\Support\PublicPageText::tr('Description') }}">
+      <colgroup><col><col><col><col></colgroup>
+      <thead><tr><th scope="col">{{ \App\Support\PublicPageText::tr('Description') }}</th><th scope="col">{{ \App\Support\PublicPageText::tr('Qty') }}</th><th scope="col">{{ \App\Support\PublicPageText::tr('Unit Price') }}</th><th scope="col">{{ \App\Support\PublicPageText::tr('Total') }}</th></tr></thead>
+      <tbody>
+        @foreach($details['items']??[] as $item)
+        <tr><td>{{ $item['description'] }}</td><td>{{ $item['quantity'] }}</td><td>{{ $money($item['unit_price_minor']) }}</td><td>{{ $money($item['total_minor']) }}</td></tr>
+        @endforeach
+      </tbody>
+    </table>
+    <div class="summary">
+        <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Subtotal') }}</span><span class="summary-amount">{{ $money($details['subtotal_minor']) }}</span></div>
+        <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('VAT') }} ({{ rtrim(rtrim(number_format($details['vat_basis_points']/100,2,'.',''),'0'),'.') }}%)</span><span class="summary-amount">{{ $money($details['vat_minor']) }}</span></div>
+        <div class="summary-row grand-total"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Total') }}</span><span class="summary-amount">{{ $money($details['total_minor']) }}</span></div>
+        <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Deposit Paid') }}</span><span class="summary-amount">{{ $money($details['deposit_paid_minor']??0) }}</span></div>
+        @if(!empty($details['received_minor']))
+        <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Amount Received') }}</span><span class="summary-amount">{{ $money($details['received_minor']) }}</span></div>
+        @endif
+        <div class="summary-row grand-total"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Amount Due') }}</span><span class="summary-amount">{{ $money($details['amount_due_at_issue_minor']) }}</span></div>
+    </div>
+    @if(!empty($details['photos']))
+    <div class="invoice-photos">
+      <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Attached Photos') }}</h2>
+      <div class="invoice-photo-grid">
+        @foreach($details['photos'] as $photo)
+        <img loading="lazy" src="{{ route('invoices.customer.photo',['token'=>$token,'attachment'=>$photo['id']]) }}" alt="{{ \App\Support\PublicPageText::tr('Attached Photos') }}">
+        @endforeach
+      </div>
+    </div>
+    @endif
+    <div class="invoice-pdf-actions">
+      <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr($details['customer_signed_at'] ? 'Download Signed PDF' : 'View official PDF') }}</a>
+    </div>
+  </section>
+  @if(trim((string)($details['iban']??''))!=='')
+  <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Payment Details') }}">
+    <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Payment Details') }}</h2>
+    <div class="payment-fields">
+      <div class="payment-field"><span>{{ \App\Support\PublicPageText::tr('Account / payable to') }}</span><span>{{ $details['iban'] }}</span></div>
+      <div class="payment-field"><span>{{ \App\Support\PublicPageText::tr('Payable amount') }}</span><span>{{ $money($details['amount_due_at_issue_minor']) }}</span></div>
+    </div>
+  </section>
+  @endif
+  @if(!empty($details['notes']))
+  <section class="terms-section"><h2>{{ \App\Support\PublicPageText::tr('Notes') }}</h2><p>{{ $details['notes'] }}</p></section>
+  @endif
+  <section class="terms-section" id="invoice-terms">
+    <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
+    <p>{{ trim((string)$details['terms'])==='' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $details['terms'] }}</p>
+  </section>
+  @if($details['customer_signed_at'])
+  <section class="payment-card invoice-signed">
+    <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Invoice Signed') }}</h2>
+    @if($details['customer_signature_data'])<img src="{{ $details['customer_signature_data'] }}" alt="{{ \App\Support\PublicPageText::tr('Customer Signature') }}">@endif
+    <p>{{ \App\Support\PublicPageText::tr('Customer Signature') }}: {{ $details['client_name'] }}</p>
+    <p>{{ \App\Support\PublicPageText::tr('Date') }}: {{ \Carbon\CarbonImmutable::parse($details['customer_signed_at'],'UTC')->locale(\App\Support\AppLocale::current())->translatedFormat('j F Y, H:i') }} UTC</p>
+  </section>
+  @else
+    @if($errors->any())<p role="alert" style="color:#a11">{{ \App\Support\PublicPageText::tr('Please check the signature and acceptance before confirming.') }}</p>@endif
+    @include('public.signing-form',['invoiceSigning'=>true])
+  @endif
+</main>
+</body>
+</html>

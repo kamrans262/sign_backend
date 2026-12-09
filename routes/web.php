@@ -55,6 +55,8 @@ Route::get('/invoice-view/{token}', [\App\Http\Controllers\Api\PublicInvoiceCont
 Route::get('/invoice-view/{token}/pdf', [\App\Http\Controllers\Api\PublicInvoiceController::class,'pdf'])
     ->where('token','[a-f0-9]{64}')->middleware('throttle:15,1')->name('invoices.customer.pdf');
 
+Route::get('/invoice-view/{token}/photos/{attachment}', [\App\Http\Controllers\Api\PublicInvoiceController::class,'photo'])
+    ->where('token','[a-f0-9]{64}')->whereNumber('attachment')->middleware('throttle:60,1')->name('invoices.customer.photo');
 Route::post('/invoice-view/{token}/sign', [\App\Http\Controllers\Api\PublicInvoiceController::class,'sign'])
     ->where('token','[a-f0-9]{64}')->middleware('throttle:6,1')->name('invoices.customer.sign');
 
