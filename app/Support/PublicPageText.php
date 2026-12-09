@@ -6,6 +6,11 @@ namespace App\Support;
 final class PublicPageText
 {
     private const LABELS = [
+        'I have reviewed this invoice and accept its General Terms and Conditions. I agree to sign electronically.' => ['fr'=>'J’ai lu cette facture et j’accepte ses conditions générales. J’accepte de la signer électroniquement.','de'=>'Ich habe diese Rechnung gelesen und akzeptiere ihre allgemeinen Geschäftsbedingungen. Ich stimme der elektronischen Unterzeichnung zu.','it'=>'Ho letto questa fattura e accetto le sue condizioni generali. Acconsento a firmarla elettronicamente.'],
+        'Review the official PDF before signing.' => ['fr'=>'Consultez le PDF officiel avant de signer.','de'=>'Prüfen Sie das offizielle PDF vor der Unterschrift.','it'=>'Consulta il PDF ufficiale prima di firmare.'],
+        'Invoice Signed' => ['fr'=>'Facture signée','de'=>'Rechnung unterschrieben','it'=>'Fattura firmata'],
+        'Please check the signature and acceptance before confirming.' => ['fr'=>'Veuillez vérifier la signature et l’acceptation avant de confirmer.','de'=>'Bitte prüfen Sie die Unterschrift und Zustimmung vor der Bestätigung.','it'=>'Verifica la firma e l’accettazione prima di confermare.'],
+        'To' => ['fr'=>'À','de'=>'An','it'=>'A'],
         'Please review the approved quote and the tradesperson’s General Terms and Conditions before signing.' => ['fr'=>'Veuillez lire attentivement le devis approuvé et les conditions générales de l’artisan avant de signer.','de'=>'Bitte lesen Sie das genehmigte Angebot und die allgemeinen Geschäftsbedingungen des Handwerksbetriebs vor der Unterschrift sorgfältig durch.','it'=>'Prima di firmare, leggi attentamente il preventivo approvato e le condizioni generali dell’artigiano.'],
         'Please review the approved addendum and its terms before signing.' => ['fr'=>'Veuillez lire attentivement l’avenant approuvé et ses conditions avant de signer.','de'=>'Bitte lesen Sie den genehmigten Nachtrag und dessen Bedingungen vor der Unterschrift sorgfältig durch.','it'=>'Prima di firmare, leggi attentamente l’addendum approvato e le relative condizioni.'],
         'Signing as:' => ['fr'=>'Vous signez en tant que :','de'=>'Sie unterschreiben als:','it'=>'Firmi come:'],

@@ -140,10 +140,10 @@ final class AppLocale
                 'de'=>'Sign2Digital - Unterzeichneter Nachtrag {number}','it'=>'Sign2Digital - Addendum firmato {number}',
             ],
             'invoice_body' => [
-                'en' => "Invoice {number}\n\n{message}\n\nReview your issued invoice at this private link (expires in 7 days):\n{url}",
-                'fr' => "Facture {number}\n\n{message}\n\nConsultez votre facture émise via ce lien privé (valable 7 jours) :\n{url}",
-                'de' => "Rechnung {number}\n\n{message}\n\nIhre ausgestellte Rechnung finden Sie unter diesem privaten Link (7 Tage gültig):\n{url}",
-                'it' => "Fattura {number}\n\n{message}\n\nConsulta la fattura emessa tramite questo link privato (valido 7 giorni):\n{url}",
+                'en' => "Invoice {number}\n\n{message}\n\nReview and sign your invoice at this private link (expires in 7 days):\n{url}",
+                'fr' => "Facture {number}\n\n{message}\n\nConsultez et signez votre facture via ce lien privé (valable 7 jours) :\n{url}",
+                'de' => "Rechnung {number}\n\n{message}\n\nBitte prüfen und unterschreiben Sie Ihre Rechnung über diesen privaten Link (7 Tage gültig):\n{url}",
+                'it' => "Fattura {number}\n\n{message}\n\nConsulta e firma la fattura tramite questo link privato (valido 7 giorni):\n{url}",
             ],
             'invoice_subject' => ['en'=>'Sign2Digital invoice {number}','fr'=>'Facture Sign2Digital {number}','de'=>'Sign2Digital Rechnung {number}','it'=>'Fattura Sign2Digital {number}'],
             'general_body' => [
@@ -177,6 +177,7 @@ final class AppLocale
 
     /** Static labels only; user-entered or API content must not be passed here. */
     private const LABELS = [
+        'I have reviewed this invoice and accept its General Terms and Conditions. I agree to sign electronically.' => ['fr'=>'J’ai lu cette facture et j’accepte ses conditions générales. J’accepte de la signer électroniquement.','de'=>'Ich habe diese Rechnung gelesen und akzeptiere ihre allgemeinen Geschäftsbedingungen. Ich stimme der elektronischen Unterzeichnung zu.','it'=>'Ho letto questa fattura e accetto le sue condizioni generali. Acconsento a firmarla elettronicamente.'],
         'Customer signature on original quotation' => ['fr'=>'Signature du client sur le devis original','de'=>'Kundenunterschrift auf dem ursprünglichen Angebot','it'=>'Firma del cliente sul preventivo originale'],
         'Original signing date:' => ['fr'=>'Date de signature originale :','de'=>'Ursprüngliches Unterschriftsdatum:','it'=>'Data della firma originale:'],
         'This signature relates to the original quotation only, not to the invoice or additional work.' => ['fr'=>'Cette signature concerne uniquement le devis original, et non la facture ou les travaux supplémentaires.','de'=>'Diese Unterschrift gilt nur für das ursprüngliche Angebot, nicht für die Rechnung oder Zusatzarbeiten.','it'=>'Questa firma riguarda solo il preventivo originale, non la fattura o i lavori aggiuntivi.'],

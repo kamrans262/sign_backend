@@ -19,6 +19,12 @@ final class PublicInvoiceController extends Controller
                 'Referrer-Policy'=>'no-referrer']);
     }
 
+    public function sign(Request $request,string $token)
+    {
+        $this->documents->signCustomer($request,$token);
+        return redirect()->route('invoices.customer',['token'=>$token,'lang'=>\App\Support\AppLocale::current()],303);
+    }
+
     public function pdf(Request $request,string $token)
     {
         $pdf=$this->documents->customerPdf($token);

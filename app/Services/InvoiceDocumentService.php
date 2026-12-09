@@ -88,7 +88,7 @@ final class InvoiceDocumentService
             'received_minor'=>(int)$record['received_minor'],
             'amount_due_at_issue_minor'=>(int)$record['amount_due_minor'],
             'source_quote_id'=>$record['quote_id'],
-            'source_quote_customer_signature'=>$detail['source_quote_customer_signature']??null,
+            'customer_signature_required'=>true,
             'source_addenda_ids'=>$record['source_addenda_ids'],
             'items'=>$items,'deposits'=>$deposits,
             'email_context'=>InvoiceEmailContent::sourceContext($invoice,$items),
@@ -347,8 +347,7 @@ final class InvoiceDocumentService
             $payBottom-$startY+5.29);
         $pdf->SetY($payBottom+7.0556);
 
-        // Preserve the exact notes and terms. Any original quote signature is
-        // shown separately as evidence, never as invoice acceptance.
+        // Preserve the exact notes and terms; fresh customer signing is separate.
         if($s['notes']) {
             $pdf->SetTextColor(...$ink);
             $pdf->SetFont('Arial','B',11);
@@ -365,46 +364,6 @@ final class InvoiceDocumentService
             $pdf->SetTextColor(...$grey);
             $pdf->SetFont('Arial','',10);
             $pdf->MultiCell($cardWidth,6,self::label($s['terms'],650));
-        }
-
-        $signature=$s['source_quote_customer_signature']??null;
-        if($signature!==null){
-            if($pdf->GetY()+55>270)$pdf->AddPage();
-            $pdf->Ln(8);
-            $pdf->SetTextColor(...$ink);
-            $pdf->SetFont('Arial','B',11);
-            $pdf->MultiCell($cardWidth,7,$t('Customer signature on original quotation').' - '.self::label($signature['quote_number']));
-            $pdf->SetFont('Arial','',10);
-            $pdf->MultiCell($cardWidth,5,$t('Original signing date:').' '.self::label(\Carbon\CarbonImmutable::parse($signature['signed_at'])->utc()->format('d/m/Y')));
-            $x=$pdf->GetX(); $y=$pdf->GetY()+2;
-            $pdf->SetDrawColor(...$ink);
-            if(!empty($signature['png_base64'])){
-                $bytes=base64_decode($signature['png_base64'],true);
-                abort_unless(is_string($bytes)&&hash_equals($signature['evidence_sha256'],hash('sha256',$bytes)),503,'Customer signature checksum mismatch.');
-                SignedPdfService::validatePng($bytes);
-                $tmp=tempnam(sys_get_temp_dir(),'s2d-inv-sign-');
-                abort_unless($tmp!==false,503,'Unable to render original customer signature.');
-                try{
-                    abort_unless(file_put_contents($tmp,$bytes)===strlen($bytes),503);
-                    $size=getimagesizefromstring($bytes);
-                    $scale=min(65/$size[0],20/$size[1]);
-                    $pdf->Image($tmp,$x,$y,$size[0]*$scale,$size[1]*$scale,'PNG');
-                }finally{@unlink($tmp);}
-            }else{
-                $pdf->SetLineWidth(.4);
-                foreach($signature['strokes']??[] as $stroke){
-                    $previous=null;
-                    foreach($stroke as $point){
-                        $current=[$x+65*(float)$point['x'],$y+20*(float)$point['y']];
-                        if($previous)$pdf->Line($previous[0],$previous[1],$current[0],$current[1]);
-                        $previous=$current;
-                    }
-                }
-            }
-            $pdf->SetY($y+23);
-            $pdf->SetTextColor(...$grey);
-            $pdf->SetFont('Arial','',9);
-            $pdf->MultiCell($cardWidth,5,$t('This signature relates to the original quotation only, not to the invoice or additional work.'));
         }
 
         $bytes=$pdf->Output('S');
@@ -465,7 +424,7 @@ final class InvoiceDocumentService
         $this->verifiedSnapshot($issue);
         $this->bytes($issue);
         return $this->issuePayload($issue);
-    }
+    } 
 
 
     /** Verify the exact frozen source, independently of the PDF checksum. */
@@ -497,9 +456,11 @@ final class InvoiceDocumentService
 
     private function issuePayload(object $row): array
     {
+        $signed=$this->signedRow($row);
         return ['invoice_id'=>(int)$row->service_invoice_id,
-            'revision'=>(int)$row->revision,'sha256'=>$row->pdf_sha256,
-            'byte_size'=>(int)$row->byte_size,'issued_at'=>$row->created_at,
+            'revision'=>(int)$row->revision,'sha256'=>$signed?->signed_pdf_sha256??$row->pdf_sha256,
+            'byte_size'=>(int)($signed?->byte_size??$row->byte_size),'issued_at'=>$row->created_at,
+            'customer_signed_at'=>$signed?->signed_at,
             'filename'=>'Sign2Digital_Invoice_'.$row->service_invoice_id.'.pdf'];
     }
 
@@ -522,7 +483,7 @@ final class InvoiceDocumentService
 
     public function documentBytes(int $company,int $invoice): string
     {
-        return $this->bytes($this->issueRow($company,$invoice));
+        return $this->finalBytes($this->issueRow($company,$invoice));
     }
 
     private function linkFor(object $issue): array
@@ -534,7 +495,7 @@ final class InvoiceDocumentService
             'token_sha256'=>hash('sha256',$token),'expires_at'=>$expiry,
             'created_at'=>now(),
         ]);
-        return ['link'=>route('invoices.customer',['token'=>$token]),
+        return ['link'=>route('invoices.customer',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]),
             'expires_at'=>$expiry->toIso8601String(),'id'=>$id];
     }
 
@@ -564,6 +525,8 @@ final class InvoiceDocumentService
             ->whereColumn('l.company_id','d.company_id')
             ->whereColumn('d.company_id','i.company_id')
             ->whereIn('i.status',['approved','sent'])
+            ->whereColumn('i.revision','d.revision')
+            ->join('companies as c','c.id','=','d.company_id')->where('c.status','active')
             ->select('d.*','i.invoice_number')->first();
         abort_unless($row!==null,404);
         $this->verifiedSnapshot($row);
@@ -575,7 +538,10 @@ final class InvoiceDocumentService
     {
         $issue=$this->customerIssue($token);
         $s=$this->verifiedSnapshot($issue);
+        $signed=$this->signedRow($issue);
         return ['number'=>$s['number'],'company_name'=>$s['company_name'],
+            'terms'=>$s['terms']??'', 'source_sha256'=>$issue->pdf_sha256,
+            'customer_signed_at'=>$signed?->signed_at,
             'client_name'=>$s['client_name'],'invoice_date'=>$s['invoice_date'],
             'due_date'=>$s['due_date'],'total_minor'=>$s['total_minor'],
             'amount_due_at_issue_minor'=>$s['amount_due_at_issue_minor']];
@@ -584,8 +550,128 @@ final class InvoiceDocumentService
     public function customerPdf(string $token): array
     {
         $row=$this->customerIssue($token);
-        return ['bytes'=>$this->bytes($row),'filename'=>'Invoice_'.
+        return ['bytes'=>$this->finalBytes($row),'filename'=>'Invoice_'.
             preg_replace('/[^A-Za-z0-9_-]/','_', $row->invoice_number).'.pdf'];
+    }
+
+    private function signedRow(object $issue): ?object
+    {
+        $row=DB::table('service_invoice_customer_signatures')
+            ->where('company_id',$issue->company_id)
+            ->where('service_invoice_issue_id',$issue->id)
+            ->where('service_invoice_id',$issue->service_invoice_id)->first();
+        if($row)abort_unless(hash_equals($issue->pdf_sha256,$row->source_sha256),409,'Signed invoice source mismatch.');
+        return $row;
+    }
+
+    private function finalBytes(object $issue): string
+    {
+        $original=$this->bytes($issue);
+        $signed=$this->signedRow($issue);
+        if(!$signed)return $original;
+        $bytes=Storage::disk('local')->get($signed->signed_pdf_path);
+        abort_unless(is_string($bytes)&&strlen($bytes)===(int)$signed->byte_size
+            &&hash_equals($signed->signed_pdf_sha256,hash('sha256',$bytes)),409,'Signed invoice PDF integrity failed.');
+        return $bytes;
+    }
+
+    /** Complete the exact frozen invoice once, with only the customer's fresh ink. */
+    public function signCustomer(Request $request,string $token): void
+    {
+        $data=$request->validate([
+            'sourceSha256'=>['required','string','size:64'],
+            'consentAccepted'=>['required','accepted'],
+            'method'=>['required',Rule::in(['draw','type','upload'])],
+            'typedName'=>['nullable','string','max:255'],
+            'signaturePngBase64'=>['required','string','max:410000'],
+        ]);
+        $png=base64_decode($data['signaturePngBase64'],true);
+        abort_unless(is_string($png),422,'Invalid signature image.');
+        try{SignedPdfService::validatePng($png);}
+        catch(\InvalidArgumentException $e){abort(422,$e->getMessage());}
+        $issue=$this->customerIssue($token);
+        abort_unless(hash_equals($issue->pdf_sha256,$data['sourceSha256']),409,'Invoice version changed.');
+        $paths=[];
+        try {
+            DB::transaction(function()use($request,$token,$data,$png,$issue,&$paths):void{
+                DB::table('companies')->where('id',$issue->company_id)->lockForUpdate()->firstOrFail();
+                $invoice=DB::table('service_invoices')->where('company_id',$issue->company_id)
+                    ->where('id',$issue->service_invoice_id)->lockForUpdate()->firstOrFail();
+                $current=$this->customerIssue($token);
+                abort_unless((int)$current->id===(int)$issue->id,409);
+                if($this->signedRow($current))return;
+                $s=$this->verifiedSnapshot($current);
+                if($data['method']==='type'){
+                    abort_unless(mb_strtolower(trim((string)($data['typedName']??'')))===
+                        mb_strtolower(trim((string)$s['client_name'])),422,'Enter the invoice customer name.');
+                }
+                $original=$this->bytes($current);
+                $signedAt=now()->utc();
+                $digest=hash('sha256',$png);
+                $consent=hash('sha256',($s['terms']??'')."\n".$current->pdf_sha256);
+                // Import every original page unchanged, then append verified
+                // signature evidence. Never replace the unsigned issued artifact.
+                $pdf=new \setasign\Fpdi\Fpdi();
+                $count=$pdf->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($original));
+                for($i=1;$i<=$count;$i++){
+                    $page=$pdf->importPage($i);$size=$pdf->getTemplateSize($page);
+                    $pdf->AddPage($size['orientation'],[$size['width'],$size['height']]);
+                    $pdf->useTemplate($page);
+                }
+                $pdf->AddPage('P','A4');
+                $lang=\App\Support\AppLocale::normalize($s['locale']??'en');
+                $t=static fn(string $label)=>self::label(\App\Support\AppLocale::text($label,$lang));
+                $pdf->SetTextColor(18,37,54);
+                $pdf->SetFont('Arial','B',15);
+                $pdf->Cell(0,10,$t('Customer Signature'),0,1);
+                $pdf->SetFont('Arial','',11);
+                $pdf->MultiCell(0,7,$t('Invoice').' '.self::label($s['number']));
+                $pdf->MultiCell(0,7,self::label($s['client_name']));
+                $pdf->MultiCell(0,7,$t('Date').': '.$signedAt->format('d/m/Y H:i').' UTC');
+                $pdf->MultiCell(0,6,$t('I have reviewed this invoice and accept its General Terms and Conditions. I agree to sign electronically.'));
+                $pdf->Ln(8);
+                $tmp=tempnam(sys_get_temp_dir(),'s2d-invoice-ink-');
+                abort_unless($tmp!==false,503);
+                try{
+                    abort_unless(file_put_contents($tmp,$png)===strlen($png),503);
+                    $size=getimagesizefromstring($png);$scale=min(75/$size[0],25/$size[1]);
+                    $y=$pdf->GetY();$pdf->Image($tmp,10,$y,$size[0]*$scale,$size[1]*$scale,'PNG');
+                    $pdf->SetY($y+30);
+                }finally{@unlink($tmp);}
+                $pdf->SetFont('Arial','',8);
+                $pdf->MultiCell(0,5,'SHA-256: '.$current->pdf_sha256);
+                $pdf->MultiCell(0,5,'Consent: '.$consent);
+                $bytes=$pdf->Output('S');
+                abort_unless(is_string($bytes)&&str_starts_with($bytes,'%PDF-'),503);
+                $root='invoices/'.$current->company_id.'/'.$current->service_invoice_id.'/signed/'.Str::uuid();
+                $disk=Storage::disk('local');
+                $paths=[$root.'.png',$root.'.pdf'];
+                abort_unless($disk->put($paths[0],$png)&&$disk->put($paths[1],$bytes),503);
+                abort_unless(hash_equals($digest,hash('sha256',(string)$disk->get($paths[0])))&&
+                    hash_equals(hash('sha256',$bytes),hash('sha256',(string)$disk->get($paths[1]))),503);
+                DB::table('service_invoice_customer_signatures')->insert([
+                    'company_id'=>$current->company_id,'service_invoice_id'=>$current->service_invoice_id,
+                    'service_invoice_issue_id'=>$current->id,'source_sha256'=>$current->pdf_sha256,
+                    'consent_reference'=>$consent,'method'=>$data['method'],'signature_sha256'=>$digest,
+                    'signature_path'=>$paths[0],'signed_pdf_path'=>$paths[1],
+                    'signed_pdf_sha256'=>hash('sha256',$bytes),'byte_size'=>strlen($bytes),
+                    'signed_at'=>$signedAt,'ip_address'=>$request->ip(),
+                    'user_agent'=>mb_substr((string)$request->userAgent(),0,500),
+                ]);
+                DB::table('service_invoices')->where('company_id',$current->company_id)
+                    ->where('id',$current->service_invoice_id)->where('status','approved')
+                    ->update(['status'=>'sent','sent_at'=>$signedAt,'updated_at'=>$signedAt]);
+                DB::table('service_invoice_events')->insert([
+                    'company_id'=>$current->company_id,'service_invoice_id'=>$current->service_invoice_id,
+                    'event_type'=>'customer_signed','metadata'=>json_encode(['source_sha256'=>$current->pdf_sha256,
+                        'signed_sha256'=>hash('sha256',$bytes),'consent_reference'=>$consent]),'created_at'=>$signedAt,
+                ]);
+                app(M20BusinessNotifications::class)->notifySignedInvoice((int)$current->service_invoice_id,(int)$current->company_id);
+            });
+        }catch(\Throwable $e){
+            if($paths)Storage::disk('local')->delete($paths);
+            throw $e;
+        }
     }
 
     private function emailContent(Company $company, array $snapshot): array
@@ -632,6 +718,9 @@ final class InvoiceDocumentService
             abort(503,'Invoice email delivery is not configured.');
         }
         $issue=$this->issueRow($company->id,$invoice);
+        $snapshot=$this->verifiedSnapshot($issue);
+        abort_unless(strcasecmp(trim($data['recipient_email']),trim((string)$snapshot['client_email']))===0,
+            422,'Send the signing request to the invoice customer.');
         $previous=DB::table('service_invoice_deliveries')
             ->where('company_id',$company->id)->where('request_key',$data['request_key'])->first();
         if($previous){
@@ -641,7 +730,7 @@ final class InvoiceDocumentService
             abort_unless($previous->status==='sent',409,
                 'Delivery outcome is not confirmed; reconcile before retrying.');
             return ['delivered'=>true,'pdf_attached'=>$previous->mode==='pdf',
-                'pdf_sha256'=>$issue->pdf_sha256,'replayed'=>true];
+                'pdf_sha256'=>$this->signedRow($issue)?->signed_pdf_sha256??$issue->pdf_sha256,'replayed'=>true];
         }
         // Serialize delivery reservation. An HTTP timeout does not prove that
         // SMTP failed; a pending attempt must be reconciled before retrying.
@@ -671,7 +760,7 @@ final class InvoiceDocumentService
             if ($data['mode']==='pdf' && trim((string)($data['message']??''))==='') {
                 $data['message']=$email['message'];
             }
-            $attachment=$data['mode']==='pdf'?$this->bytes($issue):null;
+            $attachment=$data['mode']==='pdf'?$this->finalBytes($issue):null;
             Mail::raw(\App\Support\AppLocale::email('invoice_body', [
                     'number'=>$number,'message'=>$data['message']??'',
                     'url'=>$link['link'],
@@ -705,7 +794,7 @@ final class InvoiceDocumentService
         AuditLogger::record('invoices.sent',$request->user(),null,$company,[
             'invoice_id'=>$invoice,'delivery_id'=>$id,'mode'=>$data['mode']],$request);
         return ['delivered'=>true,'pdf_attached'=>$data['mode']==='pdf',
-            'pdf_sha256'=>$issue->pdf_sha256,'replayed'=>false];
+            'pdf_sha256'=>$this->signedRow($issue)?->signed_pdf_sha256??$issue->pdf_sha256,'replayed'=>false];
     }
 
     public function reconciliation(int $company,int $invoice): array

@@ -101,6 +101,32 @@ final class M20BusinessNotifications
         return $item ? $this->emitSignedQuote($item) : false;
     }
 
+    public function notifySignedInvoice(int $invoice,int $company): bool
+    {
+        $row=DB::table('service_invoices as i')
+            ->join('service_invoice_customer_signatures as s',function($join){
+                $join->on('s.service_invoice_id','=','i.id')->on('s.company_id','=','i.company_id');
+            })
+            ->join('company_user as cu',function($join){
+                $join->on('cu.company_id','=','i.company_id')->on('cu.user_id','=','i.created_by');
+            })->join('users as u','u.id','=','i.created_by')
+            ->where('i.company_id',$company)->where('i.id',$invoice)
+            ->where('cu.status','active')->where('u.is_active',true)
+            ->first(['i.created_by','i.invoice_number','s.id']);
+        if(!$row)return false;
+        $prefs=DB::table('m20_notification_preferences')->where('company_id',$company)
+            ->where('user_id',$row->created_by)->first();
+        if($prefs&&!$prefs->in_app_enabled&&!$prefs->push_enabled)return false;
+        $locale=\App\Support\AppLocale::normalize($prefs?->locale??\App\Support\AppLocale::current());
+        $title=['en'=>'Invoice signed','fr'=>'Facture signée','de'=>'Rechnung unterschrieben','it'=>'Fattura firmata'][$locale];
+        return DB::table('m20_notifications')->insertOrIgnore([
+            'company_id'=>$company,'recipient_user_id'=>$row->created_by,
+            'event_key'=>'invoice.signed.'.$row->id,'category'=>'invoice',
+            'title'=>$title,'body'=>$title.' — '.$row->invoice_number,
+            'link_type'=>'invoice','link_id'=>$invoice,'created_at'=>now(),'updated_at'=>now(),
+        ])===1;
+    }
+
     public function sync(int $limit = 40): array
     {
         $limit = max(1, min(100, $limit));
@@ -205,6 +231,13 @@ final class M20BusinessNotifications
         $id = (int) ($parts[2] ?? 0);
         if ($id < 1) return false;
         $event = implode('.', array_slice($parts, 0, 2));
+        if ($event === 'invoice.signed') {
+            return DB::table('service_invoice_customer_signatures as s')
+                ->join('service_invoices as i','i.id','=','s.service_invoice_id')
+                ->whereColumn('s.company_id','i.company_id')
+                ->where('s.id',$id)->where('s.company_id',$companyId)
+                ->where('i.created_by',$notification->recipient_user_id)->exists();
+        }
         if ($event === 'invoice.payment_due') {
             $record = DB::table('service_invoices')->where('id', $id)
                 ->where('company_id', $companyId)->where('status', 'sent')

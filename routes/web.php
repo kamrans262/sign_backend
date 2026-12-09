@@ -55,6 +55,9 @@ Route::get('/invoice-view/{token}', [\App\Http\Controllers\Api\PublicInvoiceCont
 Route::get('/invoice-view/{token}/pdf', [\App\Http\Controllers\Api\PublicInvoiceController::class,'pdf'])
     ->where('token','[a-f0-9]{64}')->middleware('throttle:15,1')->name('invoices.customer.pdf');
 
+Route::post('/invoice-view/{token}/sign', [\App\Http\Controllers\Api\PublicInvoiceController::class,'sign'])
+    ->where('token','[a-f0-9]{64}')->middleware('throttle:6,1')->name('invoices.customer.sign');
+
 // M18: independent public document and signing capabilities; never quote IDs.
 Route::get('/general-document/{token}', [\App\Http\Controllers\Api\PublicGeneralDocumentController::class,'show'])
     ->where('token','[a-f0-9]{64}')->middleware('throttle:30,1')->name('general-document.public.show');

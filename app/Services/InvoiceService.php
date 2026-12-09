@@ -74,7 +74,12 @@ final class InvoiceService
             elseif($row->due_date<now()->format('Y-m-d'))$status='overdue';
             elseif($status==='approved')$status='pending';
         }
+        $signed=DB::table('service_invoice_customer_signatures as s')
+            ->join('service_invoice_issues as d','d.id','=','s.service_invoice_issue_id')
+            ->where('s.company_id',$row->company_id)->where('s.service_invoice_id',$row->id)
+            ->where('d.revision',$row->revision)->first(['s.signed_at']);
         return [
+            'customer_signed_at'=>$signed?->signed_at,
             'id'=>(int)$row->id,'company_id'=>(int)$row->company_id,
             'job_id'=>$row->service_job_id===null?null:(int)$row->service_job_id,'client_id'=>(int)$row->client_id,
             'quote_id'=>$row->service_quote_id===null?null:(int)$row->service_quote_id,
@@ -264,64 +269,17 @@ final class InvoiceService
             ])->all();
     }
 
-    /** Only original customer evidence, not a new invoice acceptance. */
-    public function quoteCustomerSignature(int $company,int $quoteId): ?array
+    private function invoiceCustomerSignature(object $row): ?array
     {
-        $artifact=\App\Models\SignedDocumentArtifact::query()
-            ->where('company_id',$company)->where('service_quote_id',$quoteId)
-            ->with('request.quote')->latest('id')->first();
-        if(!$artifact)return null;
-        $request=$artifact->request;
-        $quote=$request?->quote;
-        abort_unless($request && $quote && (int)$quote->company_id===$company
-            && (int)$quote->id===$quoteId && (int)$request->company_id===$company
-            && (int)$request->service_quote_id===$quoteId && $request->status==='signed'
-            && $request->signed_at && ($artifact->evidence['consent_accepted']??false)===true,
-            503,'Customer signature evidence is invalid.');
-        $signer=collect($artifact->evidence['signers']??[])
-            ->first(fn($item)=>strcasecmp($item['role']??'','Customer')===0);
-        $disk=Storage::disk('local');
-        $path=$artifact->signed_pdf_path.'.customer';
-        // Older immutable signed PDFs may not have separately archived ink.
-        if(!$signer || !$disk->exists($path))return null;
-        app(SignatureCompletionService::class)->bytes($artifact);
-        $ink=$disk->get($path);
-        abort_unless(is_string($ink) && hash_equals((string)$signer['evidence_sha256'],
-            hash('sha256',$ink)),503,'Customer signature evidence integrity failed.');
-        $png=str_starts_with($ink,"\x89PNG\r\n\x1a\n");
-        if($png)SignedPdfService::validatePng($ink);
-        $strokes=$png?null:json_decode($ink,true,512,JSON_THROW_ON_ERROR);
-        return [
-            'quote_id'=>$quoteId,
-            'quote_number'=>$quote->custom_quote_number?:$quote->reference_number,
-            'signed_at'=>$request->signed_at->toIso8601String(),
-            'signed_pdf_sha256'=>$artifact->signed_pdf_sha256,
-            'evidence_sha256'=>$signer['evidence_sha256'],
-            'png_base64'=>$png?base64_encode($ink):null,
-            'strokes'=>$strokes,
-        ];
-    }
-
-    /** Issued invoices retain the exact signature snapshot, never live ink. */
-    private function invoiceQuoteSignature(object $row): ?array
-    {
-        if($row->service_quote_id===null)return null;
-        $issue=DB::table('service_invoice_issues')->where('company_id',$row->company_id)
-            ->where('service_invoice_id',$row->id)->where('revision',$row->revision)->first();
-        if($issue){
-            $raw=(string)$issue->snapshot;
-            abort_unless(hash_equals((string)$issue->snapshot_sha256,hash('sha256',$raw)),
-                409,'Issued invoice snapshot checksum mismatch.');
-            $s=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
-            abort_unless((int)($s['invoice_id']??0)===(int)$row->id
-                && (int)($s['company_id']??0)===(int)$row->company_id
-                && (int)($s['revision']??0)===(int)$row->revision,
-                409,'Issued invoice snapshot identity mismatch.');
-            return $s['source_quote_customer_signature']??null;
-        }
-        // Approval precedes issuance; freeze evidence at first issuance.
-        if(!in_array($row->status,['draft','approved'],true))return null;
-        return $this->quoteCustomerSignature((int)$row->company_id,(int)$row->service_quote_id);
+        $s=DB::table('service_invoice_customer_signatures as s')
+            ->join('service_invoice_issues as d','d.id','=','s.service_invoice_issue_id')
+            ->where('s.company_id',$row->company_id)->where('s.service_invoice_id',$row->id)
+            ->where('d.revision',$row->revision)->first(['s.*','d.pdf_sha256']);
+        if(!$s)return null;
+        $ink=Storage::disk('local')->get($s->signature_path);
+        abort_unless(is_string($ink)&&hash_equals($s->source_sha256,$s->pdf_sha256)
+            &&hash_equals($s->signature_sha256,hash('sha256',$ink)),409,'Customer signature integrity failed.');
+        return ['signed_at'=>$s->signed_at,'png_base64'=>base64_encode($ink),'sha256'=>$s->signature_sha256];
     }
 
     public function detail(int $company,int $invoice): array
@@ -331,7 +289,7 @@ final class InvoiceService
             'payments'=>$this->payments($company,$invoice),
             'history'=>$this->history($company,$invoice),
             'attachments'=>$this->attachments($company,$invoice),
-            'source_quote_customer_signature'=>$this->invoiceQuoteSignature($r)];
+            'customer_signature'=>$this->invoiceCustomerSignature($r)];
     }
 
     private function manager(Request $request,Company $company): void

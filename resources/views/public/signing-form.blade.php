@@ -1,10 +1,18 @@
 <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Customer Signature') }}" style="margin-top:20px;padding:20px">
   <h2 class="section-title" style="font-size:18px">{{ \App\Support\PublicPageText::tr('Customer Signature') }}</h2>
+  @if(!empty($invoiceSigning))
+  <p class="payment-hint">{{ \App\Support\PublicPageText::tr('Review the official PDF before signing.') }}</p>
+  <p class="payment-hint">{{ \App\Support\PublicPageText::tr('Signing as:') }} {{ $details['client_name'] }}</p>
+  @else
   <p class="payment-hint" style="margin-top:10px">{{ \App\Support\PublicPageText::tr(isset($addendum) ? 'Please review the approved addendum and its terms before signing.' : 'Please review the approved quote and the tradesperson’s General Terms and Conditions before signing.') }}</p>
   <p class="payment-hint">{{ \App\Support\PublicPageText::tr('Signing as:') }} {{ $signing->signer_name }}</p>
 
-  <form id="sign2digital-signing" method="post" action="{{ isset($addendum) ? route('addenda.public.submit',['token'=>$signingToken,'lang'=>\App\Support\AppLocale::current()]) : route('signing.public.submit.browser', ['token'=>$signingToken,'lang'=>\App\Support\AppLocale::current()]) }}" autocomplete="off">
+  @endif
+  <form id="sign2digital-signing" method="post" action="{{ !empty($invoiceSigning) ? route('invoices.customer.sign',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) : (isset($addendum) ? route('addenda.public.submit',['token'=>$signingToken,'lang'=>\App\Support\AppLocale::current()]) : route('signing.public.submit.browser', ['token'=>$signingToken,'lang'=>\App\Support\AppLocale::current()])) }}" autocomplete="off">
     @csrf
+    @if(!empty($invoiceSigning))
+      <input type="hidden" name="sourceSha256" value="{{ $details['source_sha256'] }}">
+    @else
     @if(isset($addendum))
       <input type="hidden" name="addendumId" value="{{ $addendum->id }}">
     @else
@@ -15,6 +23,7 @@
     <input type="hidden" name="signerId" value="{{ $signing->signer_uuid }}">
     <input type="hidden" name="documentVersion" value="{{ $signing->approved_revision }}:{{ $signing->approved_pdf_sha256 }}">
     <input type="hidden" name="consentReference" value="{{ $signing->consent_reference }}">
+    @endif
     <input type="hidden" name="method" id="s2d-method" value="draw">
     <input type="hidden" name="signaturePngBase64" id="s2d-signature-image" value="">
     <input type="hidden" name="capturedAt" id="s2d-captured-at" value="">
@@ -37,12 +46,14 @@
       <button type="button" id="s2d-clear" class="s2d-clear">{{ \App\Support\PublicPageText::tr('Clear Signature') }}</button>
     </div>
 
-    @unless(isset($addendum))
+    @if(!empty($invoiceSigning))
+      <a class="s2d-terms-link" href="#invoice-terms">{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</a>
+    @elseif(!isset($addendum))
       <a class="s2d-terms-link" href="#quote-general-terms">{{ \App\Support\PublicPageText::tr('Read the General Terms and Conditions') }}</a>
-    @endunless
+    @endif
     <label class="s2d-consent">
       <input type="checkbox" name="consentAccepted" value="1" required>
-      <span>{{ \App\Support\PublicPageText::tr(isset($addendum) ? 'I have reviewed the approved addendum and accept its terms. I agree to sign it electronically.' : 'I have read the approved quote and accept the tradesperson’s General Terms and Conditions. I agree to sign this quote electronically.') }}</span>
+      <span>{{ \App\Support\PublicPageText::tr(!empty($invoiceSigning) ? 'I have reviewed this invoice and accept its General Terms and Conditions. I agree to sign electronically.' : (isset($addendum) ? 'I have reviewed the approved addendum and accept its terms. I agree to sign it electronically.' : 'I have read the approved quote and accept the tradesperson’s General Terms and Conditions. I agree to sign this quote electronically.')) }}</span>
     </label>
     <p id="s2d-warning" role="alert" class="s2d-warning" hidden></p>
     <button type="submit" id="s2d-submit" class="s2d-submit">{{ \App\Support\PublicPageText::tr('Confirm Signature') }}</button>
