@@ -319,7 +319,8 @@ final class InvoiceService
                 409,'Issued invoice snapshot identity mismatch.');
             return $s['source_quote_customer_signature']??null;
         }
-        if($row->status!=='draft')return null;
+        // Approval precedes issuance; freeze evidence at first issuance.
+        if(!in_array($row->status,['draft','approved'],true))return null;
         return $this->quoteCustomerSignature((int)$row->company_id,(int)$row->service_quote_id);
     }
 
