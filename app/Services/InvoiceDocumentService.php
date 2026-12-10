@@ -401,9 +401,10 @@ final class InvoiceDocumentService
                 $signedAt=now()->utc();
                 $digest=hash('sha256',$png);
                 $consent=hash('sha256',($s['terms']??'')."\n".$current->pdf_sha256);
-                // Import every original page unchanged, then append verified
-                // signature evidence. Never replace the unsigned issued artifact.
+                // Stamp the original signature field; retain the evidence in the
+                // protected audit record, not an extra customer-facing page.
                 $pdf=new \setasign\Fpdi\Fpdi();
+                $pdf->SetAutoPageBreak(false);
                 $count=$pdf->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($original));
                 $signatureService=app(SignedPdfService::class);
                 $anchor=$signatureService->signatureAnchor($original,$count);
@@ -415,6 +416,9 @@ final class InvoiceDocumentService
                         $signatureService->stampCustomer($pdf,$anchor,['png'=>$png],$signedAt);
                     }
                 }
+                // Older frozen invoices without a signature anchor still need a
+                // visible signature. Keep the historical evidence-page fallback only.
+                if($anchor===null){
                 $pdf->AddPage('P','A4');
                 $lang=\App\Support\AppLocale::normalize($s['locale']??'en');
                 $t=static fn(string $label)=>self::label(\App\Support\AppLocale::text($label,$lang));
@@ -437,7 +441,8 @@ final class InvoiceDocumentService
                 }finally{@unlink($tmp);}
                 $pdf->SetFont('Arial','',8);
                 $pdf->MultiCell(0,5,'SHA-256: '.$current->pdf_sha256);
-                $pdf->MultiCell(0,5,'Consent: '.$consent);
+                $pdf->MultiCell(0,5,$t('Consent reference').': '.$consent);
+                }
                 $bytes=$pdf->Output('S');
                 abort_unless(is_string($bytes)&&str_starts_with($bytes,'%PDF-'),503);
                 $root='invoices/'.$current->company_id.'/'.$current->service_invoice_id.'/signed/'.Str::uuid();

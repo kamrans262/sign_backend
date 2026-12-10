@@ -123,7 +123,7 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->assertContains($pages,[1,2]);
         $anchor=app(\App\Services\SignedPdfService::class)->signatureAnchor($pdf,$pages);
         $this->assertSame(1,$anchor['page']??null);
-        $this->assertLessThan(182,$anchor['y']);
+        $this->assertLessThan(270,$anchor['y']);
         // Exercise the two-line customer invoice shape as well, without
         // altering the frozen original or its financial snapshot in storage.
         $fixture=$snapshot;
@@ -148,6 +148,37 @@ final class M17InvoiceIssuanceTest extends TestCase
         }
         $this->postJson($url.'/issue',['confirm'=>true])->assertOk()
             ->assertJsonPath('data.document.sha256',$first['sha256']);
+    }
+
+    public function test_signed_invoice_keeps_original_page_count_and_audit_evidence(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice(true);
+        $url='/api/v1/invoices/'.$id;
+        $issue=$this->postJson($url.'/issue',['confirm'=>true])->assertOk()->json('data.document');
+        $original=$this->get($url.'/pdf')->assertOk()->baseResponse->getContent();
+        $link=$this->postJson($url.'/customer-link')->assertOk()->json('data.secure_link');
+        $path=(string)parse_url($link,PHP_URL_PATH);
+        $image=imagecreatetruecolor(300,100);
+        $white=imagecolorallocate($image,255,255,255);$black=imagecolorallocate($image,0,0,0);
+        imagefill($image,0,0,$white);
+        for($i=0;$i<80;$i++)imageline($image,10+$i*3,10+($i*17)%70,15+$i*3,20+($i*23)%70,$black);
+        ob_start();imagepng($image);$png=ob_get_clean();imagedestroy($image);
+        $this->post($path.'/sign',['sourceSha256'=>$issue['sha256'],'consentAccepted'=>true,'method'=>'draw','signaturePngBase64'=>base64_encode($png)])->assertStatus(303);
+        $row=DB::table('service_invoice_customer_signatures')->where('service_invoice_id',$id)->first();
+        $this->assertNotNull($row);
+        $this->assertSame($issue['sha256'],$row->source_sha256);
+        $this->assertSame(hash('sha256',$png),$row->signature_sha256);
+        $this->assertNotEmpty($row->consent_reference);
+        $signed=Storage::disk('local')->get($row->signed_pdf_path);
+        $this->assertSame($row->signed_pdf_sha256,hash('sha256',$signed));
+        $reader=new \setasign\Fpdi\Fpdi();
+        $pages=$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($original));
+        $reader=new \setasign\Fpdi\Fpdi();
+        $this->assertSame($pages,$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($signed)));
+        $this->assertNotSame(hash('sha256',$original),hash('sha256',$signed));
+        $this->assertDatabaseHas('service_invoice_events',['service_invoice_id'=>$id,'event_type'=>'customer_signed']);
+        if($dir=getenv('QR_TEST_OUTPUT_DIR'))file_put_contents($dir.'/invoice-signed.pdf',$signed);
     }
 
     public function test_qr_billing_customer_payment_view_leaves_unverified_payer_blank(): void

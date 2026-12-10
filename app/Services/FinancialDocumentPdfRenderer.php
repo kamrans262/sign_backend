@@ -27,6 +27,9 @@ final class FinancialDocumentPdfRenderer
         $paymentQr=\App\Support\SwissPaymentQr::payload($s['payment_details']??null,$currency,$due,$s['number']);
         $raast=$isQuote?\App\Support\PakistanPaymentQr::payload($s['payment_details']??null,$currency,$due):null;
         $compact=$paymentQr!==null || $raast!==null;
+        $sectionGap=$isQuote?($compact?3:8):7;
+        $headingGap=$isQuote?0:3;
+
         $pdf=new Sign2DigitalInvoicePdfCanvas('P','mm','A4');
         $pdf->SetTitle(self::label('Sign2Digital '.$title.' '.$s['number']));
         $pdf->SetAuthor('Sign2Digital');
@@ -39,6 +42,9 @@ final class FinancialDocumentPdfRenderer
         $innerRight=$cardRight-7.0555;
         $pdf->SetMargins($pageInset,$pageInset,$pageInset);
         $pdf->AddPage();
+        $sectionStart=static function(float $required)use($pdf,$pageInset):void {
+            if($pdf->GetY()+$required>$pdf->GetPageHeight()-$pageInset)$pdf->AddPage();
+        };
 
         // Sign2Digital quotation palette: primary #166282, ink #122536,
         // placeholder #8A9AA8 and light border #E4EAF0.
@@ -77,7 +83,7 @@ final class FinancialDocumentPdfRenderer
         }
         if($s['company_vat']) {
             $pdf->SetX($cardInset);
-            $pdf->MultiCell(88,$compact?4:5,'VAT: '.self::label($s['company_vat']));
+            $pdf->MultiCell(88,$compact?4:5,$t('VAT').': '.self::label($s['company_vat']));
         }
         $companyEnd=$pdf->GetY();
         $billY=max($compact?42:57,$companyEnd+($compact?1:4));
@@ -119,12 +125,12 @@ final class FinancialDocumentPdfRenderer
             $pdf->MultiCell(35.8833,$compact?4.5:6,$value,0,'R');
             $metaY=max($labelEnd,$pdf->GetY())+($compact?1:2.822);
         }
-        $headerBottom=max($billEnd,$metaY)+($compact?2:8.4667);
+        $headerBottom=max($billEnd,$metaY)+($compact?($isQuote?2:5):8.4667);
         $pdf->SetDrawColor(228,234,240);
         $pdf->SetLineWidth(.247);
         $pdf->quotationCard($pageInset,$pageInset,$cardWidth,
             $headerBottom-$pageInset);
-        $pdf->SetY($headerBottom+($compact?2:4.2333));
+        $pdf->SetY($headerBottom+($compact?($isQuote?2:5):4.2333));
 
         // Quotation 4:1:2.2:2.2 table proportions across 38pt margins.
         $tableWidths=[$cardWidth*18/42,$cardWidth*4/42,$cardWidth*10/42,$cardWidth*10/42];
@@ -162,7 +168,7 @@ final class FinancialDocumentPdfRenderer
         }
 
         if($pdf->GetY()>267)$pdf->AddPage();
-        $pdf->Ln($compact?2:9);
+        $pdf->Ln($compact?($isQuote?2:5):9);
         $lines=[
             'Subtotal'=>$money((int)$s['subtotal_minor']),
             'VAT ('.rtrim(rtrim(number_format($s['vat_basis_points']/100,2,'.',''),'0'),'.').'%)'=>$money((int)$s['vat_minor']),
@@ -183,14 +189,14 @@ final class FinancialDocumentPdfRenderer
         foreach($lines as $name=>$value) {
             $isTotal=in_array($name,['Total','Amount Due'],true);
             $displayName=str_starts_with($name,'VAT (')?$t('VAT').substr($name,3):(str_starts_with($name,'Deposit due (')?$t('Deposit due').substr($name,11):$t($name));
-            FinancialDocumentPdfStyle::totalRow($pdf,$displayName,$value,$isTotal,$compact?5.2:9);
+            FinancialDocumentPdfStyle::totalRow($pdf,$displayName,$value,$isTotal,$compact?($isQuote?5.2:6):9);
         }
 
         // Reserve signature ink and date above the payment strip, keeping
         // the original issue immutable and signing only a derivative.
-        if($pdf->GetY()+24>283)$pdf->AddPage();
+        if($pdf->GetY()+($isQuote?24:29)>283)$pdf->AddPage();
         $x=$pageInset;$w=48.6833;$dateX=$cardRight-$w;
-        $y=max(28,$pdf->GetY()+19);
+        $y=max(28,$pdf->GetY()+($isQuote?19:23));
         $pdf->SetDrawColor(138,154,168);$pdf->SetLineWidth(.4);
         $pdf->Line($x,$y,$x+$w,$y);$pdf->Line($dateX,$y,$dateX+$w,$y);
         FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CAPTION);$pdf->SetTextColor(...$grey);
@@ -202,14 +208,19 @@ final class FinancialDocumentPdfRenderer
         // Photos follow the signature, in three columns as on the customer page.
         $photos=$s['photos']??[];
         if($photos!==[]){
-            $pdf->Ln($compact?3:8);
-            if($pdf->GetY()>235)$pdf->AddPage();
+            $pdf->Ln($sectionGap);
+            $sectionStart(7+$headingGap+33.51);
             $pdf->SetX($cardInset);
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::heading($pdf,$t('Attached Photos'),$pageInset,$cardWidth);
-            $gap=2.82; $width=($cardWidth-14.1111-2*$gap)/3; $height=33.51;
+            if($headingGap>0)$pdf->Ln($headingGap);
+            $gap=$isQuote?2.82:4; $width=($cardWidth-14.1111-2*$gap)/3; $height=33.51;
             foreach(array_chunk($photos,3) as $row){
-                if($pdf->GetY()+$height>270)$pdf->AddPage();
+                if($pdf->GetY()+$height>270){
+                    $pdf->AddPage();
+                    FinancialDocumentPdfStyle::heading($pdf,$t('Attached Photos'),$pageInset,$cardWidth);
+                    if($headingGap>0)$pdf->Ln($headingGap);
+                }
                 $y=$pdf->GetY();
                 foreach($row as $index=>$photo){
                     $file=$photoFile($photo);
@@ -222,22 +233,25 @@ final class FinancialDocumentPdfRenderer
                     abort_unless($tmp!==false,503,'Unable to render invoice photo.');
                     try {
                         abort_unless(file_put_contents($tmp,$file['bytes'])===strlen($file['bytes']),503,'Unable to render invoice photo.');
-                        $pdf->Image($tmp,$cardInset+$index*($width+$gap)+($width-$w)/2,$y+($height-$h)/2,$w,$h,$file['mime']==='image/png'?'PNG':'JPG');
+                        $pdf->Image($tmp,$pageInset+7.05555+$index*($width+$gap)+($width-$w)/2,$y+($height-$h)/2,$w,$h,$file['mime']==='image/png'?'PNG':'JPG');
                     } finally { @unlink($tmp); }
                 }
                 $pdf->SetY($y+$height+$gap);
             }
         }
-        $pdf->Ln($compact?2:7.0556);
+        $pdf->Ln($isQuote?($compact?2:7.0556):$sectionGap);
 
         // Invoice notes and terms remain above the official detachable payment part.
         if($s['notes']) {
+            $sectionStart(7+$headingGap+10);
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::heading($pdf,$t('Notes'),$pageInset,$cardWidth);
+            if($headingGap>0)$pdf->Ln($headingGap);
+            $pdf->SetX($pageInset);
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
             $pdf->MultiCell($cardWidth,5,self::label($s['notes'],max(650,mb_strlen($s['notes']))));
-            $pdf->Ln($compact?2:8);
+            $pdf->Ln($isQuote?($compact?2:8):$sectionGap);
         }
         if($raast!==null){
             $fields=\App\Support\PakistanPaymentQr::fields($raast);
@@ -254,17 +268,32 @@ final class FinancialDocumentPdfRenderer
             $pdf->SetY($y+51);
         }
         {
+            $sectionStart(7+$headingGap+10);
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::heading($pdf,$t('General Terms & Conditions'),$pageInset,$cardWidth);
+            if($headingGap>0)$pdf->Ln($headingGap);
+            $pdf->SetX($pageInset);
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
             $terms=trim((string)$s['terms'])===''?\App\Support\AppLocale::text('No terms and conditions have been provided.',$lang):(string)$s['terms'];
+            // Only localize exact untouched built-in invoice defaults. Never
+            // translate the customer's custom contractual text or descriptions.
+            if(!$isQuote){
+                foreach(\App\Support\AppLocale::SUPPORTED as $sourceLocale){
+                    if($terms===\App\Support\AppLocale::invoiceDefaults($sourceLocale)['invoice_terms']){
+                        $terms=\App\Support\AppLocale::invoiceDefaults($lang)['invoice_terms'];break;
+                    }
+                }
+            }
             $pdf->MultiCell($cardWidth,5,self::label($terms,max(650,mb_strlen($terms))));
         }
 
         // Official full-width 210 x 105 mm payment part must be the last
         // content on the final invoice page. Terms stay above the cut line.
-        if($paymentQr!==null)\App\Support\SwissPaymentQr::appendPaymentPart($pdf,$paymentQr,$lang,true);
+        if($paymentQr!==null){
+            if(!$isQuote)$pdf->Ln($sectionGap);
+            \App\Support\SwissPaymentQr::appendPaymentPart($pdf,$paymentQr,$lang,true);
+        }
         $bytes=$pdf->Output('S');
         abort_unless(is_string($bytes)&&str_starts_with($bytes,'%PDF-')
             &&str_contains(substr($bytes,-4096),'%%EOF'),503,
