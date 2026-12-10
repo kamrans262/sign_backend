@@ -74,6 +74,13 @@ class M6ServiceQuoteManagementTest extends TestCase
         $id=$this->postJson('/api/v1/quotes',$draft)->assertCreated()->json('data.quote.id');
         $url='/api/v1/quotes/'.$id;
         $this->get($url.'/review-pdf?revision=2')->assertStatus(409);
+        $hashes=[];
+        foreach(\App\Support\CompanyPdfStyle::OPTIONS as $style){
+            $this->patchJson('/api/v1/document-preferences',['pdf_style'=>$style])->assertOk();
+            $sample=$this->get($url.'/review-pdf?revision=1&lang=en')->assertOk()->baseResponse->getContent();
+            $hashes[]=hash('sha256',$sample);
+        }
+        $this->assertCount(4,array_unique($hashes));
         $bytes=$this->get($url.'/review-pdf?revision=1&lang=en')->assertOk()
             ->assertHeader('Content-Type','application/pdf')->baseResponse->getContent();
         $reader=new \setasign\Fpdi\Fpdi();
@@ -82,6 +89,7 @@ class M6ServiceQuoteManagementTest extends TestCase
         $this->assertNotNull(app(\App\Services\SignedPdfService::class)->signatureAnchor($bytes,$count));
         $this->post($url.'/approve',['confirmed'=>'1','expected_revision'=>1,
             'file'=>UploadedFile::fake()->createWithContent('quote.pdf',$bytes)],['Accept'=>'application/json'])->assertOk();
+        $this->patchJson('/api/v1/document-preferences',['pdf_style'=>'default'])->assertOk();
         $this->get($url.'/approved-pdf')->assertOk()->assertContent($bytes);
         $this->get($url.'/review-pdf?revision=2')->assertStatus(409);
         $other=$this->owner('renderer-other@example.test');
