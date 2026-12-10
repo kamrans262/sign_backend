@@ -63,6 +63,32 @@ class M6ServiceQuoteManagementTest extends TestCase
         ];
     }
 
+    public function test_shared_official_quote_pdf_is_revision_bound_and_frozen_exactly(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $owner=$this->owner('renderer@example.test');
+        $company=$this->company($owner,'Renderer Company');
+        $this->asTenant($owner,$company);
+        $draft=$this->draft($this->client($company));
+        $draft['valid_until']='2026-12-03';
+        $id=$this->postJson('/api/v1/quotes',$draft)->assertCreated()->json('data.quote.id');
+        $url='/api/v1/quotes/'.$id;
+        $this->get($url.'/review-pdf?revision=2')->assertStatus(409);
+        $bytes=$this->get($url.'/review-pdf?revision=1&lang=en')->assertOk()
+            ->assertHeader('Content-Type','application/pdf')->baseResponse->getContent();
+        $reader=new \setasign\Fpdi\Fpdi();
+        $count=$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($bytes));
+        $this->assertSame(1,$count);
+        $this->assertNotNull(app(\App\Services\SignedPdfService::class)->signatureAnchor($bytes,$count));
+        $this->post($url.'/approve',['confirmed'=>'1','expected_revision'=>1,
+            'file'=>UploadedFile::fake()->createWithContent('quote.pdf',$bytes)],['Accept'=>'application/json'])->assertOk();
+        $this->get($url.'/approved-pdf')->assertOk()->assertContent($bytes);
+        $this->get($url.'/review-pdf?revision=2')->assertStatus(409);
+        $other=$this->owner('renderer-other@example.test');
+        $this->asTenant($other,$this->company($other,'Other Company'));
+        $this->get($url.'/review-pdf?revision=1')->assertNotFound();
+    }
+
     public function test_quote_crud_uses_integer_money_revision_audit_approval_and_signed_share(): void
     {
         $owner=$this->owner('owner@example.test');

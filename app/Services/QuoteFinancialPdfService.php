@@ -12,7 +12,7 @@ final class QuoteFinancialPdfService
     {
         abort_unless((int)$quote->company_id===(int)$company->id,404);
         abort_unless($quote->status==='draft' && $quote->total_minor!==null &&
-            $quote->deposit_minor!==null && $quote->quote_date && $quote->valid_until,409,'Complete the quotation first.');
+            $quote->deposit_minor!==null && $quote->quote_date,409,'Complete the quotation first.');
         $quote->loadMissing('items');
         $items=[];$photos=[];
         foreach($quote->items as $item){
@@ -35,7 +35,7 @@ final class QuoteFinancialPdfService
             'company_name'=>$company->name,'company_address'=>$company->address??'','company_vat'=>$company->vat_number??'',
             'client_name'=>$quote->client_name,'billing_address'=>$quote->billing_address??'',
             'client_email'=>$quote->client_email??'','client_phone'=>$quote->client_phone??'',
-            'invoice_date'=>$quote->quote_date->format('Y-m-d'),'due_date'=>$quote->valid_until->format('Y-m-d'),
+            'invoice_date'=>$quote->quote_date->format('Y-m-d'),'due_date'=>$quote->valid_until?->format('Y-m-d'),
             'currency'=>$quote->currency,'locale'=>$locale,'payment_details'=>$payment,
             'subtotal_minor'=>(int)$quote->subtotal_minor,'vat_minor'=>(int)$quote->vat_minor,'total_minor'=>(int)$quote->total_minor,
             'vat_basis_points'=>(int)$quote->vat_basis_points,'deposit_minor'=>(int)$quote->deposit_minor,

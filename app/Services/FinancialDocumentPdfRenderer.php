@@ -103,7 +103,7 @@ final class FinancialDocumentPdfRenderer
         // Same date labels, date format and billed-party fields as the browser.
         $metaY=$billY;
         $dateGroupLeft=$innerRight-68;
-        $date=static fn($value):string=>self::label(\Carbon\CarbonImmutable::parse($value)->locale($lang)->translatedFormat('j F Y'));
+        $date=static fn($value):string=>$value?self::label(\Carbon\CarbonImmutable::parse($value)->locale($lang)->translatedFormat('j F Y')):$t('Not specified');
         foreach([
             [$t($isQuote?'Date:':'Invoice date'),$date($s['invoice_date'])],
             [$t($isQuote?'Valid Until:':'Due date'),$date($s['due_date'])],
