@@ -6,6 +6,7 @@ namespace App\Support;
 final class PublicPageText
 {
     private const LABELS = [
+        'View PDF' => ['fr'=>'Voir le PDF','de'=>'PDF ansehen','it'=>'Visualizza PDF'],
         'Download Invoice' => ['fr'=>'Télécharger la facture','de'=>'Rechnung herunterladen','it'=>'Scarica fattura'],
         'Download PDF' => ['fr'=>'Télécharger le PDF','de'=>'PDF herunterladen','it'=>'Scarica PDF'],
         'Thank you. Your signature has been added to the approved quote.' => ['fr'=>'Merci. Votre signature a été ajoutée au devis approuvé.','de'=>'Vielen Dank. Ihre Unterschrift wurde dem genehmigten Angebot hinzugefügt.','it'=>'Grazie. La tua firma è stata aggiunta al preventivo approvato.'],

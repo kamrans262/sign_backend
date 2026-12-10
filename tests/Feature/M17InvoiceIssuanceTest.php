@@ -170,7 +170,7 @@ final class M17InvoiceIssuanceTest extends TestCase
             ->assertSee('Read the General Terms and Conditions')
             ->assertSee('href="#invoice-terms"',false)
             ->assertSee('name="consentAccepted"',false)
-            ->assertDontSee('Download Invoice')
+            ->assertSee('View PDF')->assertDontSee('Download Invoice')
             ->assertDontSee('Business Signature');
         $this->get($path.'?lang=fr')->assertOk()
             ->assertSee('Aperçu de la facture')

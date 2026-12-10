@@ -54,6 +54,19 @@ final class SwissPaymentQrTest extends TestCase
         $this->assertSame(2,$pdf->PageNo());
     }
 
+    public function test_foreign_and_alternative_structured_debtors(): void
+    {
+        $p=['iban'=>'CH9300762011623852957','accountHolder'=>'Example Company','street'=>'Example Street','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];
+        foreach(['Rue de Lausanne 25, 1201 Genève CH'=>'CH','Rue Exemple, 25, 75001 Paris, FR'=>'FR','Example Road 25, Multan 60000, Pakistan'=>'PK'] as $address=>$country){
+            $payment=SwissPaymentQr::withDebtor($p,'Example Customer',$address,'');
+            $rows=explode("\n",SwissPaymentQr::payload($payment,'CHF',34916,'INV-011'));
+            $this->assertSame('S',$rows[20]);
+            $this->assertSame('Example Customer',$rows[21]);
+            $this->assertSame($country,$rows[26]);
+        }
+        $this->assertNull(CompanyQrBilling::structuredAddress('Addenda address 1234','CH'));
+    }
+
     public function test_legacy_frozen_debtor_is_recovered_without_guessing_or_overwriting(): void
     {
         $p=['iban'=>'CH9300762011623852957','accountHolder'=>'Example Company','street'=>'Example Street','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];

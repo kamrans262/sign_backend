@@ -74,7 +74,7 @@ final class SwissPaymentQr
                 if(mb_strlen($value)>$max || !CompanyQrBilling::printable($value) ||
                     ($key!=='buildingNumber' && trim($value)===''))$valid=false;
             }
-            if($valid&&in_array($d['country'],['CH','LI'],true))$debtor=['S',$d['name'],$d['street'],$d['buildingNumber']??'',$d['postalCode'],$d['city'],$d['country']];
+            if($valid&&CompanyQrBilling::validDebtorCountry((string)$d['country']))$debtor=['S',$d['name'],$d['street'],$d['buildingNumber']??'',$d['postalCode'],$d['city'],$d['country']];
         }
         $payload=implode("\n",[
             'SPC','0200','1',$p['iban'],'S',$p['accountHolder'],$p['street'],$p['buildingNumber'],$p['postalCode'],$p['city'],$p['country'],

@@ -16,8 +16,9 @@
     .invoice-pdf-link { display:inline-flex; justify-content:center; align-items:center; min-height:44px; padding:10px 18px; border:1px solid var(--primary); border-radius:10px; color:var(--primary); background:#fff; text-decoration:none; font-weight:600; }
     .invoice-pdf-link:focus-visible,.s2d-terms-link:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
     .invoice-pdf-actions { padding:20px; }
-    .invoice-download-actions { padding:20px 0 0; }
-    .invoice-download-actions .invoice-pdf-link { width:100%;background:var(--primary);color:#fff; }
+    .invoice-download-actions { padding:20px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+    .invoice-download-actions .invoice-pdf-link { width:100%; }
+    .invoice-download-actions .invoice-download-primary { background:var(--primary);color:#fff; }
     @media print { .invoice-download-actions { display:none; } }
     .invoice-signature-fields { padding-top:20px; }
     .invoice-signature-value { height:80px; display:flex; align-items:flex-end; padding-bottom:8px; color:var(--ink); font-size:13px; overflow-wrap:anywhere; }
@@ -117,7 +118,7 @@
     @endif
     @if(empty($details['customer_signed_at']))
     <div class="invoice-pdf-actions">
-      <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr('View official PDF') }}</a>
+      <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr('View PDF') }}</a>
     </div>
     @endif
   </section>
@@ -135,7 +136,8 @@
   </section>
   @if(!empty($details['customer_signed_at']))
   <div class="invoice-download-actions">
-    <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current(),'download'=>1]) }}" download>{{ \App\Support\PublicPageText::tr('Download Invoice') }}</a>
+    <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr('View PDF') }}</a>
+    <a class="invoice-pdf-link invoice-download-primary" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current(),'download'=>1]) }}" download>{{ \App\Support\PublicPageText::tr('Download Invoice') }}</a>
   </div>
   @endif
 </main>

@@ -11,31 +11,56 @@ final class CompanyQrBilling
         $raw=DB::table('company_document_preferences')->where('company_id',$company)->value('qr_billing');
         return $raw===null?null:json_decode($raw,true,flags:JSON_THROW_ON_ERROR);
     }
-    /** Only split a clearly structured postal address; never guess a postcode,
-     * country or house number from arbitrary customer notes. */
+    /** ISO 3166-1 alpha-2 debtor countries; creditor settings remain CH/LI. */
+    public static function validDebtorCountry(string $country): bool
+    {
+        return in_array($country,explode(' ','AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'),true);
+    }
+
+    /** Parse common explicit billing formats, not arbitrary notes. */
     public static function structuredAddress(string $address,string $country): ?array
     {
         $country=strtoupper(trim($country));
-        $lines=array_values(array_filter(array_map('trim',preg_split('/[\r\n,]+/u',$address)?:[]),fn($v)=>$v!==''));
-        $countries=['CH'=>['ch','switzerland','suisse','schweiz','svizzera'],'LI'=>['li','liechtenstein']];
-        // Explicit billing address country wins over the phone-prefix country.
-        if(count($lines)===3){
-            $explicit=null;
-            foreach($countries as $code=>$aliases)if(in_array(mb_strtolower($lines[2]),$aliases,true))$explicit=$code;
-            if($explicit===null)return null;
-            $country=$explicit;
-            array_pop($lines);
+        $lines=array_values(array_filter(array_map('trim',preg_split('/[\r\n,;]+/u',$address)?:[]),fn($v)=>$v!==''));
+        $aliases=['switzerland'=>'CH','suisse'=>'CH','schweiz'=>'CH','svizzera'=>'CH','liechtenstein'=>'LI',
+            'france'=>'FR','germany'=>'DE','deutschland'=>'DE','allemagne'=>'DE','italy'=>'IT','italia'=>'IT',
+            'austria'=>'AT','pakistan'=>'PK','united kingdom'=>'GB','united states'=>'US','united states of america'=>'US'];
+        $countryCode=static function(string $value)use($aliases): ?string {
+            $code=$aliases[mb_strtolower(trim($value))]??strtoupper(trim($value));
+            return self::validDebtorCountry($code)?$code:null;
+        };
+        $explicit=false;
+        if(count($lines)>=2 && ($code=$countryCode(end($lines)))!==null){
+            $country=$code;array_pop($lines);$explicit=true;
+        }elseif(count($lines)>=2 && preg_match('/^(.+?)\s+([A-Z]{2})$/u',end($lines),$m) && ($code=$countryCode($m[2]))!==null){
+            $country=$code;$lines[count($lines)-1]=$m[1];$explicit=true;
         }
-        if(!in_array($country,['CH','LI'],true))return null;
-        if(count($lines)!==2 || !preg_match('/^([0-9]{4})\s+([^\d]+)$/u',$lines[1],$place))return null;
+        // No foreign country inferred from a phone prefix. For Swiss/LI
+        // existing country hints are supported for backwards compatibility.
+        if(!self::validDebtorCountry($country)||(!$explicit&&!in_array($country,['CH','LI'],true)))return null;
+        if(count($lines)===1 && in_array($country,['CH','LI'],true) &&
+            preg_match('/^(.+?)\s+([0-9]{4}\s+[^\d]+)$/u',$lines[0],$m))$lines=[$m[1],$m[2]];
+        if(count($lines)===3 && preg_match('/^[0-9]+[A-Za-z]?(?:[-\/][0-9]+[A-Za-z]?)?$/D',$lines[1]))
+            $lines=[$lines[0].' '.$lines[1],$lines[2]];
+        if(count($lines)!==2)return null;
+        $postal='';$city='';
+        $pattern=in_array($country,['CH','LI'],true)?'/^([0-9]{4})\s+([^\d]+)$/u':'/^([0-9][A-Za-z0-9 -]{1,9}?)\s+([^\d]+)$/u';
+        if(preg_match($pattern,$lines[1],$m)){
+            $postal=trim($m[1]);$city=trim($m[2]);
+        }elseif($explicit && !in_array($country,['CH','LI'],true) && preg_match('/^([^\d]+?)\s+([0-9][A-Za-z0-9 -]{1,9})$/u',$lines[1],$m)){
+            $city=trim($m[1]);$postal=trim($m[2]);
+        }else return null;
         $street=$lines[0];$number='';
         if(preg_match('/^(.+?)\s+([0-9]+[A-Za-z]?(?:[-\/][0-9]+[A-Za-z]?)?)$/u',$street,$parts)){
             $street=$parts[1];$number=$parts[2];
         }elseif(preg_match('/^([0-9]+[A-Za-z]?)\s+(.+)$/u',$street,$parts)){
             $number=$parts[1];$street=$parts[2];
         }
-        if($street===''||mb_strlen($street)>70||mb_strlen($number)>16||mb_strlen(trim($place[2]))>35)return null;
-        return ['street'=>$street,'buildingNumber'=>$number,'postalCode'=>$place[1],'city'=>trim($place[2]),'country'=>$country];
+        $result=['street'=>$street,'buildingNumber'=>$number,'postalCode'=>$postal,'city'=>$city,'country'=>$country];
+        foreach(['street'=>70,'buildingNumber'=>16,'postalCode'=>16,'city'=>35] as $key=>$max){
+            if(($key!=='buildingNumber'&&$result[$key]==='')||mb_strlen($result[$key])>$max||!self::printable($result[$key]))return null;
+        }
+        return $result;
     }
     /** Company is the billed party by default when a company is recorded;
      * respect an explicitly edited document billing name. */
