@@ -86,13 +86,18 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->assertSame('CH9300762011623852957',$snapshot['payment_details']['iban']);
         $this->assertSame('Example Customer SARL',$snapshot['payment_details']['debtor']['name']);
         $this->assertSame('1201',$snapshot['payment_details']['debtor']['postalCode']);
+        $ref=\App\Support\SwissPaymentQr::creditorReference('invoice',$id);
+        $this->assertSame($ref,$snapshot['payment_details']['paymentReference']);
+        $rows=explode("\n",\App\Support\SwissPaymentQr::payload($snapshot['payment_details'],'CHF',25944,$snapshot['number']));
+        $this->assertSame('SCOR',$rows[27]);
+        $this->assertSame($ref,$rows[28]);
         $this->assertSame(25944,$snapshot['amount_due_at_issue_minor']);
         $link=$this->postJson($url.'/customer-link')->assertOk()->json('data.secure_link');
         $path=(string)parse_url($link,PHP_URL_PATH);
         $this->get($path)->assertOk()->assertSee('data:image/svg+xml;base64,',false)
             ->assertSee('Download QR-bill')->assertDontSee('Use this on-screen code for electronic banking only.')->assertSee('data-payment-layout="swiss-qr-bill"',false)
             ->assertSee('Receipt')->assertSee('Payment part')->assertSee('Payable by')
-            ->assertSee('Example Customer SARL')->assertSee('1201 Genève')
+            ->assertSee('Example Customer SARL')->assertSee('1201 Genève')->assertSee(\App\Support\SwissPaymentQr::displayReference('SCOR',$ref))
             ->assertDontSee('Download Signed PDF')
             ->assertSeeInOrder(['data-payment-layout="swiss-qr-bill"','id="invoice-terms"'],false);
         $slip=$this->get($path.'/payment-slip')->assertOk()->assertHeader('Content-Type','application/pdf')->baseResponse->getContent();

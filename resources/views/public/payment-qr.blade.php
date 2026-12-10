@@ -29,7 +29,7 @@
     'it'=>['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni supplementari','Pagabile da','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione'],
   ][\App\Support\AppLocale::current()]??['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by','Payable by (name/address)','Currency','Amount','Acceptance point'];
   $qrAccount=implode(' ',str_split($qrRows[3],4));
-  $qrRef=$qrRows[27]==='QRR'?substr($qrRows[28],0,2).' '.implode(' ',str_split(substr($qrRows[28],2),5)):'';
+  $qrRef=\App\Support\SwissPaymentQr::displayReference($qrRows[27],$qrRows[28]);
   $qrAmount=number_format((float)$qrRows[18],2,'.',' ');
   $qrHasPayer=$qrRows[20]==='S';
   $qrCreditorCity=$qrRows[8].' '.$qrRows[9].($qrRows[10]==='CH'?'':', '.$qrRows[10]);

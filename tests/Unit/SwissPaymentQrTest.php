@@ -78,6 +78,32 @@ final class SwissPaymentQrTest extends TestCase
         $this->assertNull(SwissPaymentQr::withFrozenDebtor(null,'Example Customer','Rue de Lausanne 25, 1201 Genève, CH'));
     }
 
+    public function test_standard_iban_uses_iso_creditor_reference_for_new_documents(): void
+    {
+        $p=['iban'=>'CH9300762011623852957','accountHolder'=>'Example Company','street'=>'Example Street','buildingNumber'=>'1','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];
+        $p=SwissPaymentQr::withReference($p,'invoice',123);
+        $ref=$p['paymentReference'];
+        $this->assertTrue(SwissPaymentQr::validCreditorReference('RF18539007547034'));
+        $this->assertTrue(SwissPaymentQr::validCreditorReference($ref));
+        $this->assertNotSame($ref,SwissPaymentQr::creditorReference('quote',123));
+        $this->assertNotSame($ref,SwissPaymentQr::creditorReference('invoice',124));
+        $this->assertLessThanOrEqual(25,strlen(SwissPaymentQr::creditorReference('invoice',PHP_INT_MAX)));
+        $this->assertSame($ref,SwissPaymentQr::withReference($p,'invoice',123)['paymentReference']);
+        foreach(['CHF','EUR'] as $currency){
+            $payload=SwissPaymentQr::payload($p,$currency,1405,'INV-123');
+            $this->assertNotNull($payload);
+            $rows=explode("\n",$payload);
+            $this->assertSame('SCOR',$rows[27]);
+            $this->assertSame($ref,$rows[28]);
+            $this->assertSame('INV-123',$rows[29]);
+        }
+        $this->assertSame($ref,str_replace(' ','',SwissPaymentQr::displayReference('SCOR',$ref)));
+        $p['paymentReference']='RF00I123';
+        $this->assertNull(SwissPaymentQr::payload($p,'CHF',1405,'INV-123'));
+        $p['paymentReference']='123';
+        $this->assertNull(SwissPaymentQr::payload($p,'CHF',1405,'INV-123'));
+    }
+
     public function test_qr_iban_requires_valid_unique_reference_and_chf(): void
     {
         $p=['iban'=>'CH4431999123000889012','accountHolder'=>'Example Company','street'=>'Example Street','buildingNumber'=>'1','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];

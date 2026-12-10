@@ -25,9 +25,46 @@ final class SwissPaymentQr
         return $body.self::checkDigit($body);
     }
 
+    /** ISO 11649: RF, two MOD 97-10 check digits, then a unique document body. */
+    private static function mod97(string $value): int
+    {
+        $mod=0;
+        foreach(str_split($value) as $c){
+            foreach(str_split(ctype_alpha($c)?(string)(ord($c)-55):$c) as $digit)
+                $mod=($mod*10+(int)$digit)%97;
+        }
+        return $mod;
+    }
+
+    public static function creditorReference(string $type,int $id): string
+    {
+        if($id<1 || !in_array($type,['quote','invoice'],true))throw new \InvalidArgumentException('Invalid document reference.');
+        $body=($type==='quote'?'Q':'I').(string)$id;
+        return 'RF'.str_pad((string)(98-self::mod97($body.'RF00')),2,'0',STR_PAD_LEFT).$body;
+    }
+
+    public static function validCreditorReference(string $reference): bool
+    {
+        return preg_match('/^RF[0-9]{2}[A-Z0-9]{1,21}$/D',$reference)===1
+            && (int)substr($reference,2,2)>=2 && (int)substr($reference,2,2)<=98
+            && self::mod97(substr($reference,4).substr($reference,0,4))===1;
+    }
+
+    public static function displayReference(string $type,string $reference): string
+    {
+        return match($type){
+            'QRR'=>substr($reference,0,2).' '.implode(' ',str_split(substr($reference,2),5)),
+            'SCOR'=>implode(' ',str_split($reference,4)),
+            default=>'',
+        };
+    }
+
     public static function withReference(?array $payment,string $type,int $id): ?array
     {
-        if($payment && ($payment['country']??null)!=='PK' && self::isQrIban($payment['iban']??''))$payment['paymentReference']=self::reference($type,$id);
+        if($payment && ($payment['country']??null)!=='PK'){
+            $payment['paymentReference']=self::isQrIban($payment['iban']??'')
+                ?self::reference($type,$id):self::creditorReference($type,$id);
+        }
         return $payment;
     }
 
@@ -58,8 +95,8 @@ final class SwissPaymentQr
         try{$p=CompanyQrBilling::normalize(['enabled'=>true]+$payment);}
         catch(\Illuminate\Validation\ValidationException){return null;}
         $qrr=self::isQrIban($p['iban']);
-        $reference=$qrr?(string)($payment['paymentReference']??''):'';
-        if(!$qrr && trim((string)($payment['paymentReference']??''))!=='')return null;
+        $reference=strtoupper(trim((string)($payment['paymentReference']??'')));
+        if(!$qrr && $reference!=='' && !self::validCreditorReference($reference))return null;
         if($qrr && ($currency!=='CHF' || !preg_match('/^[0-9]{27}$/D',$reference)
             || $reference===str_repeat('0',27) || self::checkDigit(substr($reference,0,26))!==(int)$reference[26]))return null;
         $message=mb_substr(preg_replace('/[\x00-\x1f\x7f]/u',' ',trim($documentNumber))??'',0,140);
@@ -81,7 +118,7 @@ final class SwissPaymentQr
             '','','','','','','',
             intdiv($minor,100).'.'.str_pad((string)($minor%100),2,'0',STR_PAD_LEFT),$currency,
             ...$debtor,
-            $qrr?'QRR':'NON',$reference,$message,'EPD',
+            $qrr?'QRR':($reference!==''?'SCOR':'NON'),$reference,$message,'EPD',
         ]);
         return strlen($payload)<=997?$payload:null;
     }
@@ -166,7 +203,7 @@ final class SwissPaymentQr
         $debtorCity=$r[24].' '.$r[25].($r[26]==='CH'?'':', '.$r[26]);
         $payer=$r[20]==='S';
         $payerLabel=['en'=>'Payable by','fr'=>'Payable par','de'=>'Zahlbar durch','it'=>'Pagabile da'][$locale]??'Payable by';
-        $ref=$r[27]==='QRR'?substr($r[28],0,2).' '.implode(' ',str_split(substr($r[28],2),5)):'';
+        $ref=self::displayReference($r[27],$r[28]);
         $leftWidth=$width*.29524;$middleWidth=59;
         $rightWidth=$width-$leftWidth-$middleWidth-8;
         $left=[[$l[2],$account."\n".$r[5]."\n".$creditCity]];
@@ -285,7 +322,7 @@ final class SwissPaymentQr
             }
         };
         $account=implode(' ',str_split($rows[3],4))."\n".$rows[5]."\n".trim($rows[6].' '.$rows[7])."\n".$rows[8].' '.$rows[9].($rows[10]==='CH'?'':', '.$rows[10]);
-        $ref=$rows[27]==='QRR'?substr($rows[28],0,2).' '.implode(' ',str_split(substr($rows[28],2),5)):'';
+        $ref=self::displayReference($rows[27],$rows[28]);
         $amount=number_format((float)$rows[18],2,'.',' ');
         $payer=$rows[20]==='S'?$rows[21]."\n".trim($rows[22].' '.$rows[23])."\n".$rows[24].' '.$rows[25].($rows[26]==='CH'?'':', '.$rows[26]):'';
         $payerLabel=['en'=>'Payable by','fr'=>'Payable par','de'=>'Zahlbar durch','it'=>'Pagabile da'][$locale]??'Payable by';
