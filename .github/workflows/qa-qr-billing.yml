@@ -19,9 +19,20 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
       - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr php artisan test --filter='SwissPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Decode rendered Swiss QR from PDF
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils zbar-tools
-          pdftoppm -f 2 -l 2 -r 300 -png -singlefile /tmp/s2d-qr/backend-qr.pdf /tmp/s2d-qr/backend-qr
-          zbarimg --quiet --raw /tmp/s2d-qr/backend-qr.png > /tmp/s2d-qr/decoded.txt
-          python3 -c "from pathlib import Path; p=Path('/tmp/s2d-qr'); assert (p/'decoded.txt').read_bytes().rstrip(b'\x0a\x0d') == (p/'backend-qr.txt').read_bytes()"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils zbar-tools
+          python -m pip install --disable-pip-version-check zxing-cpp==2.3.0 Pillow==11.3.0
+          pdftoppm -r 300 -png /tmp/s2d-qr/backend-qr.pdf /tmp/s2d-qr/page
+          python .github/scripts/verify_swiss_qr.py /tmp/s2d-qr backend
+      - name: Retain synthetic QR verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-qr-test-samples
+          path: /tmp/s2d-qr/
+          retention-days: 3
