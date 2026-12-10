@@ -31,6 +31,18 @@ final class SwissPaymentQr
         return $payment;
     }
 
+    public static function withDebtor(?array $payment,string $name,string $address,string $country): ?array
+    {
+        if(!$payment)return null;
+        unset($payment['debtor']);
+        $name=trim($name);
+        $parts=CompanyQrBilling::structuredAddress($address,$country);
+        if($parts && $name!=='' && mb_strlen($name)<=70 && !preg_match('/[\x00-\x1f\x7f]/u',$name)){
+            $payment['debtor']=['name'=>$name]+$parts;
+        }
+        return $payment;
+    }
+
     public static function payload(?array $payment,string $currency,int $minor,string $documentNumber): ?string
     {
         if(!$payment || $minor<=0 || $minor>99999999999 || !in_array($currency,['CHF','EUR'],true))return null;
@@ -41,11 +53,23 @@ final class SwissPaymentQr
         if($qrr && ($currency!=='CHF' || !preg_match('/^[0-9]{27}$/D',$reference)
             || $reference===str_repeat('0',27) || self::checkDigit(substr($reference,0,26))!==(int)$reference[26]))return null;
         $message=mb_substr(preg_replace('/[\x00-\x1f\x7f]/u',' ',trim($documentNumber))??'',0,140);
+        $d=$payment['debtor']??null;
+        $debtor=['','','','','','',''];
+        if(is_array($d)){
+            $fields=['name'=>70,'street'=>70,'buildingNumber'=>16,'postalCode'=>16,'city'=>35,'country'=>2];
+            $valid=true;
+            foreach($fields as $key=>$max){
+                $value=(string)($d[$key]??'');
+                if(mb_strlen($value)>$max || preg_match('/[\x00-\x1f\x7f]/u',$value) ||
+                    ($key!=='buildingNumber' && trim($value)===''))$valid=false;
+            }
+            if($valid&&in_array($d['country'],['CH','LI'],true))$debtor=['S',$d['name'],$d['street'],$d['buildingNumber']??'',$d['postalCode'],$d['city'],$d['country']];
+        }
         return implode("\n",[
             'SPC','0200','1',$p['iban'],'S',$p['accountHolder'],$p['street'],$p['buildingNumber'],$p['postalCode'],$p['city'],$p['country'],
             '','','','','','','',
             intdiv($minor,100).'.'.str_pad((string)($minor%100),2,'0',STR_PAD_LEFT),$currency,
-            '','','','','','','',
+            ...$debtor,
             $qrr?'QRR':'NON',$reference,$message,'EPD',
         ]);
     }
@@ -131,20 +155,24 @@ final class SwissPaymentQr
         $account=implode(' ',str_split($rows[3],4))."\n".$rows[5]."\n".trim($rows[6].' '.$rows[7])."\n".$rows[8].' '.$rows[9].($rows[10]==='CH'?'':', '.$rows[10]);
         $ref=$rows[27]==='QRR'?substr($rows[28],0,2).' '.implode(' ',str_split(substr($rows[28],2),5)):'';
         $amount=number_format((float)$rows[18],2,'.',' ');
+        $payer=$rows[20]==='S'?$rows[21]."\n".trim($rows[22].' '.$rows[23])."\n".$rows[24].' '.$rows[25].($rows[26]==='CH'?'':', '.$rows[26]):'';
+        $payerLabel=['en'=>'Payable by','fr'=>'Payable par','de'=>'Zahlbar durch','it'=>'Pagabile da'][$locale]??'Payable by';
         $pdf->Line(0,$top,210,$top);$pdf->Line(62,$top,62,297);
         $line(5,$top-5,195,$labels[9],8);
         $line(5,$top+5,52,$labels[0],11,true);$line(67,$top+5,51,$labels[1],11,true);
         self::draw($pdf,$payload,67,$top+17);
         $y=$field(5,$top+13,52,$labels[2],$account,8);
         if($ref!=='')$y=$field(5,$y,52,$labels[3],$ref,8);
-        $line(5,$y,52,$labels[5],6,true);$corners(5,$y+4,52,20);
+        if($payer!=='')$field(5,$y,52,$payerLabel,$payer,8);
+        else {$line(5,$y,52,$labels[5],6,true);$corners(5,$y+4,52,20);}
         $line(5,$top+68,20,$labels[6],6,true);$line(27,$top+68,30,$labels[7],6,true);
         $line(5,$top+72,20,$rows[19],8);$line(27,$top+72,30,$amount,8);
         $pdf->SetFont('Arial','B',6);$pdf->SetXY(5,$top+83);$pdf->Cell(52,4,$encode($labels[8]),0,0,'R');
         $y=$field(118,$top+5,87,$labels[2],$account,10);
         if($ref!=='')$y=$field(118,$y,87,$labels[3],$ref,10);
         if($rows[29]!=='')$y=$field(118,$y,87,$labels[4],$rows[29],10);
-        $line(118,$y,87,$labels[5],8,true);$corners(118,$y+4,65,25);
+        if($payer!=='')$field(118,$y,87,$payerLabel,$payer,10);
+        else {$line(118,$y,87,$labels[5],8,true);$corners(118,$y+4,65,25);}
         $line(67,$top+68,20,$labels[6],8,true);$line(89,$top+68,24,$labels[7],8,true);
         $line(67,$top+72,20,$rows[19],10);$line(89,$top+72,24,$amount,10);
     }

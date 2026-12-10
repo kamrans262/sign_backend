@@ -11,10 +11,34 @@ final class CompanyQrBilling
         $raw=DB::table('company_document_preferences')->where('company_id',$company)->value('qr_billing');
         return $raw===null?null:json_decode($raw,true,flags:JSON_THROW_ON_ERROR);
     }
+    /** Only split a clearly structured postal address; never guess a postcode,
+     * country or house number from arbitrary customer notes. */
+    public static function structuredAddress(string $address,string $country): ?array
+    {
+        $country=strtoupper(trim($country));
+        if(!in_array($country,['CH','LI'],true))return null;
+        $lines=array_values(array_filter(array_map('trim',preg_split('/[\r\n,]+/u',$address)?:[]),fn($v)=>$v!==''));
+        if(count($lines)===3){
+            $countries=['CH'=>['ch','switzerland','suisse','schweiz','svizzera'],'LI'=>['li','liechtenstein']];
+            if(!in_array(mb_strtolower($lines[2]),$countries[$country],true))return null;
+            array_pop($lines);
+        }
+        if(count($lines)!==2 || !preg_match('/^([0-9]{4})\s+([^\d]+)$/u',$lines[1],$place))return null;
+        $street=$lines[0];$number='';
+        if(preg_match('/^(.+?)\s+([0-9]+[A-Za-z]?(?:[-\/][0-9]+[A-Za-z]?)?)$/u',$street,$parts)){
+            $street=$parts[1];$number=$parts[2];
+        }elseif(preg_match('/^([0-9]+[A-Za-z]?)\s+(.+)$/u',$street,$parts)){
+            $number=$parts[1];$street=$parts[2];
+        }
+        if($street===''||mb_strlen($street)>70||mb_strlen($number)>16||mb_strlen(trim($place[2]))>35)return null;
+        return ['street'=>$street,'buildingNumber'=>$number,'postalCode'=>$place[1],'city'=>trim($place[2]),'country'=>$country];
+    }
     public static function defaults($company): array
     {
-        return ['enabled'=>false,'iban'=>$company->iban??'','accountHolder'=>$company->name??'',
-            'street'=>'','buildingNumber'=>'','postalCode'=>'','city'=>'','country'=>in_array($company->country_iso_code,['CH','LI'],true)?$company->country_iso_code:'CH'];
+        $country=in_array($company->country_iso_code,['CH','LI'],true)?$company->country_iso_code:'CH';
+        $address=self::structuredAddress((string)($company->address??''),(string)$company->country_iso_code);
+        return ['enabled'=>false,'iban'=>$company->iban??'','accountHolder'=>$company->name??'']+
+            ($address??['street'=>'','buildingNumber'=>'','postalCode'=>'','city'=>'','country'=>$country]);
     }
     public static function normalize(array $data): array
     {

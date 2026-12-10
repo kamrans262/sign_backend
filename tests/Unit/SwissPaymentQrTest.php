@@ -19,6 +19,11 @@ final class SwissPaymentQrTest extends TestCase
         $this->assertStringStartsWith('%PDF-',$pdf->Output('S'));
         $this->assertNull(SwissPaymentQr::payload($p,'CHF',0,'INV-001'));
         $this->assertStringStartsWith('data:image/svg+xml;base64,',SwissPaymentQr::svgDataUrl($payload));
+        $payer=SwissPaymentQr::withDebtor($p,'Example Customer',"Example Street 2\n1200 Geneva",'CH');
+        $rows=explode("\n",SwissPaymentQr::payload($payer,'CHF',12345,'INV-001'));
+        $this->assertSame(['S','Example Customer','Example Street','2','1200','Geneva','CH'],array_slice($rows,20,7));
+        $this->assertNull(CompanyQrBilling::structuredAddress('Unstructured address','CH'));
+        $this->assertNull(CompanyQrBilling::structuredAddress("Example Street 2\n1200 Geneva",'US'));
     }
 
     public function test_qr_iban_requires_valid_unique_reference_and_chf(): void

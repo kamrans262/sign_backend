@@ -257,7 +257,9 @@ class ServiceQuoteController extends Controller
                     'reference_number'=>$number,
                     'status'=>'draft','revision'=>1,
                 ]));
-                $quote->update(['payment_details'=>\App\Support\SwissPaymentQr::withReference($quote->payment_details,'quote',(int)$quote->id)]);
+                $payment=\App\Support\SwissPaymentQr::withReference($quote->payment_details,'quote',(int)$quote->id);
+                $country=$quote->client_id?Client::query()->where('company_id',$company->id)->whereKey($quote->client_id)->value('country_iso_code'):null;
+                $quote->update(['payment_details'=>\App\Support\SwissPaymentQr::withDebtor($payment,(string)$quote->client_name,(string)$quote->billing_address,(string)$country)]);
                 app(\App\Services\M23BillingService::class)->recordCreate(
                     (int)$company->id,'quote',(int)$quote->id,$request->user()->id);
             } else {
@@ -276,6 +278,10 @@ class ServiceQuoteController extends Controller
                 $quote->update(array_merge($data, [
                     'updated_by'=>$request->user()->id,'revision'=>$quote->revision + 1,
                 ]));
+                if($quote->payment_details){
+                    $country=$quote->client_id?Client::query()->where('company_id',$company->id)->whereKey($quote->client_id)->value('country_iso_code'):null;
+                    $quote->update(['payment_details'=>\App\Support\SwissPaymentQr::withDebtor($quote->payment_details,(string)$quote->client_name,(string)$quote->billing_address,(string)$country)]);
+                }
                 // Older clients do not send photo fields. Never silently discard attachments.
                 if ($quote->items()->get()->contains(fn($row) => !empty($row->photo_paths)) &&
                     collect($items)->contains(fn($row) => !array_key_exists('photos', $row))) {
