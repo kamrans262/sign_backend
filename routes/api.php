@@ -387,6 +387,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
             Route::get('/jobs/{job}/invoice-deposits', [\App\Http\Controllers\Api\InvoiceController::class,'availableDeposits'])->whereNumber('job');
             Route::get('/invoices/{invoice}', [\App\Http\Controllers\Api\InvoiceController::class,'show'])->whereNumber('invoice');
             Route::get('/invoices/{invoice}/document', [\App\Http\Controllers\Api\InvoiceController::class,'document'])->whereNumber('invoice');
+            Route::get('/invoices/{invoice}/review-pdf', [\App\Http\Controllers\Api\InvoiceController::class,'reviewPdf'])->whereNumber('invoice')->middleware('throttle:invoice-read-pdf');
             Route::get('/invoices/{invoice}/pdf', [\App\Http\Controllers\Api\InvoiceController::class,'pdf'])->whereNumber('invoice')->middleware('throttle:invoice-read-pdf');
             Route::get('/invoices/{invoice}/pdf/download', [\App\Http\Controllers\Api\InvoiceController::class,'download'])->whereNumber('invoice')->middleware('throttle:invoice-read-pdf');
             Route::get('/invoices/{invoice}/reconciliation', [\App\Http\Controllers\Api\InvoiceController::class,'reconciliation'])->whereNumber('invoice');
@@ -403,6 +404,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
             Route::get('/invoices/{invoice}/email-preview', [\App\Http\Controllers\Api\InvoiceController::class,'emailPreview'])->whereNumber('invoice');
             Route::post('/invoices/{invoice}/issue', [\App\Http\Controllers\Api\InvoiceController::class,'issue'])->whereNumber('invoice')->middleware('throttle:invoice-issue');
             Route::post('/invoices/{invoice}/customer-link', [\App\Http\Controllers\Api\InvoiceController::class,'customerLink'])->whereNumber('invoice')->middleware('throttle:invoice-link');
+            Route::post('/invoices/{invoice}/apply-qr-billing', [\App\Http\Controllers\Api\InvoiceController::class,'applyQrBilling'])->whereNumber('invoice')->middleware('throttle:invoice-issue');
             Route::post('/invoices/{invoice}/send-bill', [\App\Http\Controllers\Api\InvoiceController::class,'sendBill'])->whereNumber('invoice')->middleware('throttle:invoice-send');
             Route::post('/invoices/{invoice}/send', [\App\Http\Controllers\Api\InvoiceController::class,'send'])->whereNumber('invoice')->middleware('throttle:invoice-send');
             Route::post('/invoices/{invoice}/payments', [\App\Http\Controllers\Api\InvoiceController::class,'payment'])->whereNumber('invoice')->middleware('throttle:invoice-payment');

@@ -139,6 +139,17 @@ final class InvoiceController extends Controller
             $this->company($request)->id,$invoice)]);
     }
 
+    public function reviewPdf(Request $request,int $invoice)
+    {
+        return response($this->documents->reviewPdf($request,$this->company($request),$invoice),200,
+            ['Content-Type'=>'application/pdf','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+    }
+
+    public function applyQrBilling(Request $request,int $invoice): JsonResponse
+    {
+        return $this->json(['invoice'=>$this->invoices->applyQrBilling($request,$this->company($request),$invoice)]);
+    }
+
     public function pdf(Request $request,int $invoice)
     {
         return $this->officialPdf($request,$invoice,false);

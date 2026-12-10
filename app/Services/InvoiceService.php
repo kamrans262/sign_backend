@@ -623,6 +623,30 @@ final class InvoiceService
         return $this->payload($saved);
     }
 
+    public function applyQrBilling(Request $request,Company $company,int $id): array
+    {
+        $this->manager($request,$company);
+        $data=$request->validate(['lock_version'=>['required','integer','min:1']]);
+        DB::transaction(function()use($request,$company,$id,$data){
+            DB::table('companies')->where('id',$company->id)->lockForUpdate()->firstOrFail();
+            $row=DB::table('service_invoices')->where('company_id',$company->id)->where('id',$id)->lockForUpdate()->firstOrFail();
+            abort_unless($row->status==='draft' && (int)$row->lock_version===(int)$data['lock_version'],409,'Only the current draft invoice can be updated.');
+            abort_unless(empty($row->payment_details),409,'Existing payment details are preserved.');
+            $payment=\App\Support\CompanyQrBilling::payment(\App\Support\CompanyQrBilling::read((int)$company->id));
+            abort_unless($payment && ($payment['country']??null)!=='PK',422,'Enable valid Swiss QR billing first.');
+            $client=DB::table('clients')->where('company_id',$company->id)->where('id',$row->client_id)->first();
+            $payment=\App\Support\SwissPaymentQr::withReference($payment,'invoice',$id);
+            $payment=\App\Support\SwissPaymentQr::withDebtor($payment,\App\Support\CompanyQrBilling::payerName((string)$row->client_name_snapshot,$client),(string)$row->billing_address,(string)($client->country_iso_code??''));
+            DB::table('service_invoices')->where('id',$id)->update([
+                'iban'=>$payment['iban'],'payment_details'=>json_encode($payment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),
+                'revision'=>$row->revision+1,'lock_version'=>$row->lock_version+1,'updated_at'=>now(),'updated_by'=>$request->user()?->id,
+            ]);
+            DB::table('service_invoice_events')->insert(['company_id'=>$company->id,'service_invoice_id'=>$id,
+                'actor_user_id'=>$request->user()?->id,'event_type'=>'qr_billing_enabled','metadata'=>'{}','created_at'=>now()]);
+        });
+        return $this->payload($this->find((int)$company->id,$id));
+    }
+
     public function approve(Request $request,Company $company,int $id): array
     {
         $this->manager($request,$company);

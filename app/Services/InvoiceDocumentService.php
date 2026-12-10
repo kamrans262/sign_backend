@@ -106,6 +106,13 @@ final class InvoiceDocumentService
             fn(array $photo)=>$this->invoices->attachmentFile((int)$s['company_id'],(int)$s['invoice_id'],(int)$photo['id']));
     }
 
+    public function reviewPdf(Request $request,Company $company,int $invoice): string
+    {
+        $row=$this->invoices->find((int)$company->id,$invoice);
+        abort_unless($row->status==='draft',409,'Use the issued invoice PDF.');
+        return $this->pdf($this->snapshot($row,$company));
+    }
+
     public function issue(Request $request, Company $company, int $invoice): array
     {
         $this->manager($request,$company);
