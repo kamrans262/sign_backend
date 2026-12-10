@@ -1,0 +1,21 @@
+name: Resolve Swiss QR library dependency
+on:
+  push:
+    branches: [fix/m20-admin-ui-modal-filters-2026-11-06]
+    paths: ['.github/workflows/resolve-swiss-qr-dependency.yml']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, gd, dom, mbstring
+      - run: composer require sprain/swiss-qr-bill:5.5.1 --no-scripts --no-interaction --prefer-dist --minimal-changes
+      - name: Export dependency lock metadata
+        run: |
+          php -r 'foreach(file("composer.lock", FILE_IGNORE_NEW_LINES) as $line) echo "S2DLOCK:".$line.PHP_EOL;'
+          php -r 'foreach(file("composer.json", FILE_IGNORE_NEW_LINES) as $line) echo "S2DJSON:".$line.PHP_EOL;'
