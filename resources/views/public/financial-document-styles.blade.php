@@ -192,6 +192,7 @@
       .billing-section { padding:8px 12px 10px; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
       .item-table th,.item-table td { padding-top:5px;padding-bottom:5px; }
       .summary { width: min(100%, 85mm); margin-top:5px; }
+      .document-card { --financial-amount-inset: 20px; }
       .summary-row { padding-top:3px;padding-bottom:3px; }
       .signature-fields { padding:30px 12px 8px; }
       .invoice-preview .invoice-signature-value { height:48px; }

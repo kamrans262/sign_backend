@@ -13,7 +13,16 @@
   <main>
     <section class="document-card" aria-label="Quote">
       <div class="document-top">
-        <img class="document-logo" src="{{ route('admin.asset', ['file' => 'logo.png'], false) }}" width="132" height="43" alt="{{ $quote->company?->name ?: 'Sign2Digital' }}">
+        <div style="min-width:0;flex:1">
+          <img class="document-logo" src="{{ route('admin.asset', ['file' => 'logo.png'], false) }}" width="132" height="43" alt="{{ $quote->company?->name ?: 'Sign2Digital' }}">
+          @if($quote->company)
+          <div class="issuer">
+            <strong>{{ $quote->company->name }}</strong>
+            @if(!empty($quote->company->address))<span>{{ $quote->company->address }}</span>@endif
+            @if(!empty($quote->company->vat_number))<span>{{ \App\Support\PublicPageText::tr('VAT') }}: {{ $quote->company->vat_number }}</span>@endif
+          </div>
+          @endif
+        </div>
         <div class="document-id">
           <div class="document-type">{{ \App\Support\PublicPageText::tr('Quote') }}</div>
           <div class="document-number">{{ $quote->custom_quote_number ?: $quote->reference_number }}</div>

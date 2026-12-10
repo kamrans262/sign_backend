@@ -44,7 +44,7 @@ final class FinancialDocumentPdfStyle
         $line='';
         foreach(explode(' ',$label) as $word){
             $candidate=$line===''?$word:$line.' '.$word;
-            if($pdf->GetStringWidth($candidate)<=43-2){$line=$candidate;continue;}
+            if($pdf->GetStringWidth($candidate)<=48-2){$line=$candidate;continue;}
             if($line!=='')$lines[]=$line;
             $line=$word;
         }
@@ -54,12 +54,12 @@ final class FinancialDocumentPdfStyle
         $y=$pdf->GetY();
         if($total){
             $pdf->SetFillColor(...self::BLUE);
-            $pdf->Rect($right-80,$y,80,$height,'F');
+            $pdf->Rect($right-85,$y,85,$height,'F');
         }
         $pdf->SetTextColor(...($total?[255,255,255]:self::GREY));
         foreach($lines as $i=>$part){
-            $pdf->SetXY($right-80,$y+($height-count($lines)*4.4)/2+$i*4.4);
-            $pdf->Cell(43,4.4,$part,0,0,'R');
+            $pdf->SetXY($right-85,$y+($height-count($lines)*4.4)/2+$i*4.4);
+            $pdf->Cell(48,4.4,$part,0,0,'R');
         }
         $pdf->SetXY($right-37,$y);
         $pdf->SetTextColor(...($total?[255,255,255]:self::INK));

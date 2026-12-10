@@ -197,7 +197,7 @@ final class SwissPaymentQr
         $measure=static function(array $fields,float $w,float $size)use($wrap):array{
             $out=[];$height=0;
             foreach($fields as [$label,$value]){
-                $heading=$wrap($label,$w,$size===\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT?\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT_LABEL:\App\Services\FinancialDocumentPdfStyle::QR_LABEL,true);$body=$value===''?[]:$wrap($value,$w,$size,false);
+                $heading=$wrap($label,$w,$size==\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT?\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT_LABEL:\App\Services\FinancialDocumentPdfStyle::QR_LABEL,true);$body=$value===''?[]:$wrap($value,$w,$size,false);
                 $h=count($heading)*3.5+($body?count($body)*3.8:13)+1.5;
                 $out[]=[$heading,$body,$h,$size];$height+=$h;
             }
@@ -221,7 +221,7 @@ final class SwissPaymentQr
         };
         $fields=static function(array $data,float $xx,float $yy,float $w)use($pdf):void{
             foreach($data as [$head,$body,$h,$size]){
-                $start=$yy;\App\Services\FinancialDocumentPdfStyle::font($pdf,$size===\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT?\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT_LABEL:\App\Services\FinancialDocumentPdfStyle::QR_LABEL,true);
+                $start=$yy;\App\Services\FinancialDocumentPdfStyle::font($pdf,$size==\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT?\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT_LABEL:\App\Services\FinancialDocumentPdfStyle::QR_LABEL,true);
                 foreach($head as $v){$pdf->SetXY($xx,$yy);$pdf->Cell($w,3.5,$v);$yy+=3.5;}
                 if($body){
                     \App\Services\FinancialDocumentPdfStyle::font($pdf,$size);
