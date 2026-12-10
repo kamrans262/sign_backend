@@ -113,9 +113,11 @@
       </div>
     </div>
     @endif
+    @if(empty($details['customer_signed_at']))
     <div class="invoice-pdf-actions">
-      <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr($details['customer_signed_at'] ? 'Download Signed PDF' : 'View official PDF') }}</a>
+      <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr('View official PDF') }}</a>
     </div>
+    @endif
   </section>
   @include('public.payment-qr',['payment'=>$details['payment_details']??null,'paymentMinor'=>$details['current_amount_due_minor'],'paymentCurrency'=>$details['currency'],'paymentNumber'=>$details['number'],'paymentSlipUrl'=>route('invoices.customer.payment',['token'=>$token,'lang'=>\App\Support\AppLocale::current()])])
   @if(!empty($details['notes']))

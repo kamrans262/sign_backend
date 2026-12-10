@@ -52,7 +52,7 @@ final class SignedPdfService
      * PDFs without an anchor continue to use their original evidence page.
      * All positions use millimetres measured from the upper left.
      */
-    private function signatureAnchor(string $source, int $pageCount): ?array
+    public function signatureAnchor(string $source, int $pageCount): ?array
     {
         if (preg_match(
             '~\/Subject\s*\(S2D-SIG-V1:(\d+):([\d.]+):([\d.]+):([\d.]+):([\d.]+)\)~',
@@ -124,7 +124,7 @@ final class SignedPdfService
      * Place verified customer ink above the existing line without replacing
      * any frozen source page. The appended evidence record remains intact.
      */
-    private function stampCustomer(Fpdi $pdf, array $anchor, array $signer,
+    public function stampCustomer(Fpdi $pdf, array $anchor, array $signer,
         \DateTimeInterface $date): void
     {
         $x = $anchor['x'];

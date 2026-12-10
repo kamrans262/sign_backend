@@ -106,6 +106,8 @@ final class InvoiceDocumentService
         abort_unless(class_exists(\FPDF::class),503,'PDF rendering library unavailable.');
         $lang=\App\Support\AppLocale::normalize($s['locale']??'en');
         $t=static fn(string $source):string => self::label(\App\Support\AppLocale::text($source,$lang));
+        $paymentQr=\App\Support\SwissPaymentQr::payload($s['payment_details']??null,$s['currency'],(int)$s['amount_due_at_issue_minor'],$s['number']);
+        $compact=$paymentQr!==null;
         $pdf=new Sign2DigitalInvoicePdfCanvas('P','mm','A4');
         $pdf->SetTitle(self::label('Sign2Digital Invoice '.$s['number']));
         $pdf->SetAuthor('Sign2Digital');
@@ -145,7 +147,7 @@ final class InvoiceDocumentService
         $pdf->Cell($innerRight-125,6,self::label($s['number']),0,1,'R');
 
         $pdf->SetTextColor(...$ink);
-        $pdf->SetXY($cardInset,40);
+        $pdf->SetXY($cardInset,$compact?32:40);
         $pdf->SetFont('Arial','B',10);
         $pdf->MultiCell(88,6,self::label($s['company_name']));
         $pdf->SetFont('Arial','',9);
@@ -159,7 +161,7 @@ final class InvoiceDocumentService
             $pdf->MultiCell(88,5,'VAT: '.self::label($s['company_vat']));
         }
         $companyEnd=$pdf->GetY();
-        $billY=max(57,$companyEnd+4);
+        $billY=max($compact?43:57,$companyEnd+($compact?2:4));
         $pdf->SetXY($cardInset,$billY);
         $pdf->SetTextColor(...$ink);
         $pdf->SetFont('Arial','B',12);
@@ -193,24 +195,24 @@ final class InvoiceDocumentService
             $pdf->MultiCell(27.5166,6,$value,0,'R');
             $metaY=$pdf->GetY()+2.822;
         }
-        $headerBottom=max($billEnd,$metaY)+8.4667;
+        $headerBottom=max($billEnd,$metaY)+($compact?2:8.4667);
         $pdf->SetDrawColor(228,234,240);
         $pdf->SetLineWidth(.247);
         $pdf->quotationCard($pageInset,$pageInset,$cardWidth,
             $headerBottom-$pageInset);
-        $pdf->SetY($headerBottom+4.2333);
+        $pdf->SetY($headerBottom+($compact?2:4.2333));
 
         // Quotation 4:1:2.2:2.2 table proportions across 38pt margins.
         $tableWidths=[77.95,19.49,42.87,42.8788];
-        $tableHeader=function()use($pdf,$blue,$pageInset,$tableWidths,$t):void {
+        $tableHeader=function()use($pdf,$blue,$pageInset,$tableWidths,$t,$compact):void {
             $pdf->SetX($pageInset);
             $pdf->SetFillColor(...$blue);
             $pdf->SetTextColor(255,255,255);
             $pdf->SetFont('Arial','B',11);
-            $pdf->Cell($tableWidths[0],10,$t('Description'),0,0,'L',true);
-            $pdf->Cell($tableWidths[1],10,$t('Qty'),0,0,'R',true);
-            $pdf->Cell($tableWidths[2],10,$t('Unit Price'),0,0,'R',true);
-            $pdf->Cell($tableWidths[3],10,$t('Total'),0,1,'R',true);
+            $pdf->Cell($tableWidths[0],$compact?7:10,$t('Description'),0,0,'L',true);
+            $pdf->Cell($tableWidths[1],$compact?7:10,$t('Qty'),0,0,'R',true);
+            $pdf->Cell($tableWidths[2],$compact?7:10,$t('Unit Price'),0,0,'R',true);
+            $pdf->Cell($tableWidths[3],$compact?7:10,$t('Total'),0,1,'R',true);
         };
         $tableHeader();
         $pdf->SetTextColor(...$ink);
@@ -245,12 +247,12 @@ final class InvoiceDocumentService
                     $lines[]=$word;
                 }
             }
-            $height=max(9,count($lines)*5+4);
+            $height=max($compact?7:9,count($lines)*5+($compact?2:4));
             if($pdf->GetY()+$height>270){$pdf->AddPage();$tableHeader();}
             $pdf->SetX($pageInset);
             $x=$pdf->GetX();$y=$pdf->GetY();
             $pdf->Cell($tableWidths[0],$height,'','B');
-            $pdf->SetXY($x+2,$y+2);
+            $pdf->SetXY($x+2,$y+($compact?1:2));
             foreach($lines as $line){
                 $pdf->Cell($tableWidths[0]-4,5,$line,0,2,'L');
             }
@@ -261,7 +263,7 @@ final class InvoiceDocumentService
         }
 
         if($pdf->GetY()>220)$pdf->AddPage();
-        $pdf->Ln(9);
+        $pdf->Ln($compact?2:9);
         $lines=[
             'Subtotal'=>self::money($s['subtotal_minor']),
             'VAT ('.number_format($s['vat_basis_points']/100,2).'%)'=>self::money($s['vat_minor']),
@@ -271,13 +273,13 @@ final class InvoiceDocumentService
             'Outstanding at issue'=>self::money($s['amount_due_at_issue_minor']),
         ];
         foreach($lines as $name=>$value) {
-            $isTotal=$name==='Total';
+            $isTotal=in_array($name,['Total','Outstanding at issue'],true);
+            $rowHeight=$compact?6:9;
+            if($pdf->GetY()+$rowHeight>275)$pdf->AddPage();
             $y=$pdf->GetY();
-            // Flutter quotation colors the full Total row, not only values.
             if($isTotal){
-                $pdf->SetX($pageInset);
                 $pdf->SetFillColor(...$blue);
-                $pdf->Cell($cardWidth,9,'',0,0,'L',true);
+                $pdf->Rect($innerRight-77.0833,$y,80.0833,$rowHeight,'F');
             }
             $pdf->SetXY($innerRight-74.0833,$y);
             $pdf->SetTextColor(...($isTotal?[255,255,255]:$grey));
@@ -289,10 +291,10 @@ final class InvoiceDocumentService
                 --$fontSize;
                 $pdf->SetFont('Arial',$isTotal?'B':'',$fontSize);
             }
-            $pdf->Cell(43,9,$displayName,0,0,'R');
+            $pdf->Cell(43,$rowHeight,$displayName,0,0,'R');
             $pdf->SetTextColor(...($isTotal?[255,255,255]:$ink));
             $pdf->SetFont('Arial',$isTotal?'B':'',$isTotal?11:10);
-            $pdf->Cell(31.0833,9,$value,0,1,'R');
+            $pdf->Cell(31.0833,$rowHeight,$value,0,1,'R');
         }
 
         // Photos follow the financial table, in three columns as on quotations.
@@ -325,8 +327,7 @@ final class InvoiceDocumentService
                 $pdf->SetY($y+$height+$gap);
             }
         }
-        $paymentQr=\App\Support\SwissPaymentQr::payload($s['payment_details']??null,$s['currency'],(int)$s['amount_due_at_issue_minor'],$s['number']);
-        $pdf->Ln(7.0556);
+        $pdf->Ln($compact?2:7.0556);
 
         // Preserve the exact notes and terms; fresh customer signing is separate.
         if($s['notes']) {
@@ -336,18 +337,30 @@ final class InvoiceDocumentService
             $pdf->SetTextColor(...$grey);
             $pdf->SetFont('Arial','',10);
             $pdf->MultiCell(172,6,self::label($s['notes'],650));
-            $pdf->Ln(8);
+            $pdf->Ln($compact?2:8);
         }
         if($s['terms']) {
             $pdf->SetTextColor(...$ink);
             $pdf->SetFont('Arial','B',13);
-            $pdf->Cell($cardWidth,8,$t('General Terms & Conditions'),0,1);
+            $pdf->Cell($cardWidth,$compact?6:8,$t('General Terms & Conditions'),0,1);
             $pdf->SetTextColor(...$grey);
             $pdf->SetFont('Arial','',10);
-            $pdf->MultiCell($cardWidth,6,self::label($s['terms'],650));
+            $pdf->MultiCell($cardWidth,$compact?4:6,self::label($s['terms'],650));
         }
 
-        if($paymentQr!==null)\App\Support\SwissPaymentQr::appendPaymentPart($pdf,$paymentQr,$lang);
+        // Reserve signature ink and date above the payment strip, keeping
+        // the original issue immutable and signing only a derivative.
+        if($pdf->GetY()+24>($compact?182:275))$pdf->AddPage();
+        $x=$pageInset;$w=48.6833;$dateX=$cardRight-$w;
+        $y=max(28,$pdf->GetY()+19);
+        $pdf->SetDrawColor(138,154,168);$pdf->SetLineWidth(.4);
+        $pdf->Line($x,$y,$x+$w,$y);$pdf->Line($dateX,$y,$dateX+$w,$y);
+        $pdf->SetFont('Arial','',9);$pdf->SetTextColor(...$grey);
+        $pdf->SetXY($x,$y+1);$pdf->Cell($w,4,$t('Customer Signature'));
+        $pdf->SetXY($dateX,$y+1);$pdf->Cell($w,4,$t('Date'));
+        $pdf->SetSubject(sprintf('S2D-SIG-V1:%d:%.3f:%.3f:%.3f:%.3f',$pdf->PageNo(),$x,$y,$dateX,$w));
+        $pdf->SetY($y+5);
+        if($paymentQr!==null)\App\Support\SwissPaymentQr::appendPaymentPart($pdf,$paymentQr,$lang,true);
         $bytes=$pdf->Output('S');
         abort_unless(is_string($bytes)&&str_starts_with($bytes,'%PDF-')
             &&str_contains(substr($bytes,-4096),'%%EOF'),503,
@@ -635,10 +648,15 @@ final class InvoiceDocumentService
                 // signature evidence. Never replace the unsigned issued artifact.
                 $pdf=new \setasign\Fpdi\Fpdi();
                 $count=$pdf->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($original));
+                $signatureService=app(SignedPdfService::class);
+                $anchor=$signatureService->signatureAnchor($original,$count);
                 for($i=1;$i<=$count;$i++){
                     $page=$pdf->importPage($i);$size=$pdf->getTemplateSize($page);
                     $pdf->AddPage($size['orientation'],[$size['width'],$size['height']]);
                     $pdf->useTemplate($page);
+                    if($anchor!==null && $anchor['page']===$i){
+                        $signatureService->stampCustomer($pdf,$anchor,['png'=>$png],$signedAt);
+                    }
                 }
                 $pdf->AddPage('P','A4');
                 $lang=\App\Support\AppLocale::normalize($s['locale']??'en');

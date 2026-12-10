@@ -24,7 +24,7 @@ final class M17InvoiceIssuanceTest extends TestCase
         $company->users()->attach($owner->id,['role'=>'owner','status'=>'active']);
         $client=Client::create(['company_id'=>$company->id,
             'full_name'=>'Marie Dubois','email'=>'marie@example.test',
-            'source'=>'manual','address'=>'Rue de Genève 1']);
+            'source'=>'manual','address'=>'Rue de Genève 1, 1201 Genève, CH','company_name'=>'Example Customer SARL']);
         Sanctum::actingAs($owner);
         $this->withHeader('X-Company-Id',(string)$company->id);
         if($qrBilling){
@@ -61,6 +61,8 @@ final class M17InvoiceIssuanceTest extends TestCase
         $issue=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
         $snapshot=json_decode($issue->snapshot,true,512,JSON_THROW_ON_ERROR);
         $this->assertSame('CH9300762011623852957',$snapshot['payment_details']['iban']);
+        $this->assertSame('Example Customer SARL',$snapshot['payment_details']['debtor']['name']);
+        $this->assertSame('1201',$snapshot['payment_details']['debtor']['postalCode']);
         $this->assertSame(25944,$snapshot['amount_due_at_issue_minor']);
         $link=$this->postJson($url.'/customer-link')->assertOk()->json('data.secure_link');
         $path=(string)parse_url($link,PHP_URL_PATH);
@@ -97,7 +99,7 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->assertStringStartsWith('%PDF-',$body);
         $this->assertSame($first['sha256'],hash('sha256',$body));
         // New official invoices use the quote's shared logo, blue table and
-        // full-width blue Total row (both remain embedded in the frozen PDF).
+        // compact right-aligned Total row (both remain embedded in the frozen PDF).
         $this->assertGreaterThan(10000,strlen($body));
         preg_match_all('/stream\\r?\\n(.*?)\\r?\\nendstream/s',$body,$streams);
         $drawCommands='';

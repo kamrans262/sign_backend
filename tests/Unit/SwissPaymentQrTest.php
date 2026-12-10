@@ -33,6 +33,27 @@ final class SwissPaymentQrTest extends TestCase
         $this->assertNull(CompanyQrBilling::structuredAddress("Example Street 2\n1200 Geneva",'US'));
     }
 
+    public function test_explicit_billing_country_and_company_name(): void
+    {
+        $client=(object)['full_name'=>'Jean Dupont','company_name'=>'Kamran S.R.L'];
+        $parts=CompanyQrBilling::structuredAddress('Rue de Lausanne 25, 1201 Genève, CH','');
+        $this->assertSame(['street'=>'Rue de Lausanne','buildingNumber'=>'25','postalCode'=>'1201','city'=>'Genève','country'=>'CH'],$parts);
+        $this->assertSame('Kamran S.R.L',CompanyQrBilling::payerName('Jean Dupont',$client));
+        $this->assertSame('Jean Dupont Personal',CompanyQrBilling::payerName('Jean Dupont Personal',$client));
+        $this->assertNull(CompanyQrBilling::structuredAddress('Rue de Lausanne 25, 1201 Genève, US','CH'));
+        $this->assertNull(CompanyQrBilling::structuredAddress('Rue de Lausanne 25','CH'));
+        $p=['iban'=>'CH9300762011623852957','accountHolder'=>'Example Company','street'=>'Example Street','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];
+        $p=SwissPaymentQr::withDebtor($p,CompanyQrBilling::payerName('Jean Dupont',$client),'Rue de Lausanne 25, 1201 Genève, CH','');
+        $payload=SwissPaymentQr::payload($p,'CHF',129720,'INV-009');
+        $this->assertSame(['S','Kamran S.R.L','Rue de Lausanne','25','1201','Genève','CH'],array_slice(explode("\n",$payload),20,7));
+        $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();$pdf->SetY(150);
+        SwissPaymentQr::appendPaymentPart($pdf,$payload,'en',true);
+        $this->assertSame(1,$pdf->PageNo());
+        $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();$pdf->SetY(200);
+        SwissPaymentQr::appendPaymentPart($pdf,$payload,'en',true);
+        $this->assertSame(2,$pdf->PageNo());
+    }
+
     public function test_qr_iban_requires_valid_unique_reference_and_chf(): void
     {
         $p=['iban'=>'CH4431999123000889012','accountHolder'=>'Example Company','street'=>'Example Street','buildingNumber'=>'1','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];

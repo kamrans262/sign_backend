@@ -38,7 +38,7 @@ final class SwissPaymentQr
         unset($payment['debtor']);
         $name=trim($name);
         $parts=CompanyQrBilling::structuredAddress($address,$country);
-        if($parts && $name!=='' && mb_strlen($name)<=70 && !preg_match('/[\x00-\x1f\x7f]/u',$name)){
+        if($parts && $name!=='' && mb_strlen($name)<=70 && CompanyQrBilling::printable($name) && !preg_match('/[\x00-\x1f\x7f]/u',$name)){
             $payment['debtor']=['name'=>$name]+$parts;
         }
         return $payment;
@@ -136,9 +136,10 @@ final class SwissPaymentQr
         $pdf->SetFillColor(0,0,0);$pdf->Rect($cx-3,$cy-3,6,6,'F');
         $pdf->SetFillColor(255,255,255);$pdf->Rect($cx-.7,$cy-2.1,1.4,4.2,'F');$pdf->Rect($cx-2.1,$cy-.7,4.2,1.4,'F');
     }
-    /** A separate A4 payment-slip page, with the 210 x 105 mm strip at its
-     * lower edge. The QR payload is the sole source of the printed fields. */
-    public static function appendPaymentPart(\FPDF $pdf,string $payload,string $locale): void
+    /** Full-size 210 x 105 mm slip at the lower edge of the current page
+     * when there is room. Never overlap content or shrink the payment code.
+     * Standalone downloads still get their own A4 page. */
+    public static function appendPaymentPart(\FPDF $pdf,string $payload,string $locale,bool $integrate=false): void
     {
         $rows=explode("\n",$payload);
         $labels=[
@@ -147,8 +148,12 @@ final class SwissPaymentQr
             'de'=>['Empfangsschein','Zahlteil','Konto / Zahlbar an','Referenz','Zusätzliche Informationen','Zahlbar durch (Name/Adresse)','Währung','Betrag','Annahmestelle','Vor der Einzahlung abzutrennen'],
             'it'=>['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni supplementari','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione','Da staccare prima del versamento'],
         ][$locale]??['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'];
-        $pdf->AddPage('P','A4');
+        if(!$integrate || $pdf->PageNo()===0 || $pdf->GetY()>182) $pdf->AddPage('P','A4');
         $pdf->SetAutoPageBreak(false);
+        if($integrate){
+            $pdf->SetFont('Arial','B',10);$pdf->SetTextColor(18,37,54);
+            $pdf->SetXY(13.4056,182);$pdf->Cell(183,4.5,(string)iconv('UTF-8','Windows-1252//TRANSLIT',AppLocale::text('Payment Details',$locale)));
+        }
         $pdf->SetTextColor(0,0,0);$pdf->SetDrawColor(0,0,0);$pdf->SetLineWidth(.2);
         $top=192.0;
         $encode=static fn(string $v): string => (string)iconv('UTF-8','Windows-1252//TRANSLIT//IGNORE',$v);

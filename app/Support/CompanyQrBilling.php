@@ -16,13 +16,17 @@ final class CompanyQrBilling
     public static function structuredAddress(string $address,string $country): ?array
     {
         $country=strtoupper(trim($country));
-        if(!in_array($country,['CH','LI'],true))return null;
         $lines=array_values(array_filter(array_map('trim',preg_split('/[\r\n,]+/u',$address)?:[]),fn($v)=>$v!==''));
+        $countries=['CH'=>['ch','switzerland','suisse','schweiz','svizzera'],'LI'=>['li','liechtenstein']];
+        // Explicit billing address country wins over the phone-prefix country.
         if(count($lines)===3){
-            $countries=['CH'=>['ch','switzerland','suisse','schweiz','svizzera'],'LI'=>['li','liechtenstein']];
-            if(!in_array(mb_strtolower($lines[2]),$countries[$country],true))return null;
+            $explicit=null;
+            foreach($countries as $code=>$aliases)if(in_array(mb_strtolower($lines[2]),$aliases,true))$explicit=$code;
+            if($explicit===null)return null;
+            $country=$explicit;
             array_pop($lines);
         }
+        if(!in_array($country,['CH','LI'],true))return null;
         if(count($lines)!==2 || !preg_match('/^([0-9]{4})\s+([^\d]+)$/u',$lines[1],$place))return null;
         $street=$lines[0];$number='';
         if(preg_match('/^(.+?)\s+([0-9]+[A-Za-z]?(?:[-\/][0-9]+[A-Za-z]?)?)$/u',$street,$parts)){
@@ -32,6 +36,16 @@ final class CompanyQrBilling
         }
         if($street===''||mb_strlen($street)>70||mb_strlen($number)>16||mb_strlen(trim($place[2]))>35)return null;
         return ['street'=>$street,'buildingNumber'=>$number,'postalCode'=>$place[1],'city'=>trim($place[2]),'country'=>$country];
+    }
+    /** Company is the billed party by default when a company is recorded;
+     * respect an explicitly edited document billing name. */
+    public static function payerName(string $documentName, ?object $client): string
+    {
+        $name=trim($documentName);
+        $full=trim((string)($client->full_name??''));
+        $company=trim((string)($client->company_name??''));
+        if($company!=='' && ($name==='' || mb_strtolower($name)===mb_strtolower($full)))return $company;
+        return $name!==''?$name:$full;
     }
     public static function defaults($company): array
     {

@@ -499,8 +499,15 @@ final class InvoiceService
                 ]));
                 if($payment!==null){
                     $payment=\App\Support\SwissPaymentQr::withReference($payment,'invoice',(int)$created);
-                    $payment=\App\Support\SwissPaymentQr::withDebtor($payment,(string)($quote?->client_name??$client->full_name),
+                    $payment=\App\Support\SwissPaymentQr::withDebtor($payment,\App\Support\CompanyQrBilling::payerName((string)($quote?->client_name??$client->full_name),$client),
                         (string)(($quote && trim((string)$quote->billing_address)!=='')?$quote->billing_address:($client->address??'')),(string)$client->country_iso_code);
+                    // A converted quote's payer is the frozen billed party, not the
+                    // client's possibly changed contact data. Keep invoice reference.
+                    if($quote && ($payment['country']??null)!=='PK' && !empty($quote->payment_details['debtor'])){
+                        $debtor=$quote->payment_details['debtor'];
+                        $payment=\App\Support\SwissPaymentQr::withDebtor($payment,(string)($debtor['name']??''),
+                            trim(($debtor['street']??'').' '.($debtor['buildingNumber']??'')).', '.($debtor['postalCode']??'').' '.($debtor['city']??'').', '.($debtor['country']??''),(string)($debtor['country']??''));
+                    }
                     DB::table('service_invoices')->where('id',$created)->update(['payment_details'=>json_encode($payment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
                 }
                 app(M23BillingService::class)->recordCreate(
@@ -525,7 +532,7 @@ final class InvoiceService
                 $value['iban']=$old->iban;
                 if($job===null && $quote===null && !empty($old->payment_details)){
                     $payment=json_decode($old->payment_details,true,flags:JSON_THROW_ON_ERROR);
-                    $payment=\App\Support\SwissPaymentQr::withDebtor($payment,(string)$client->full_name,(string)($client->address??''),(string)$client->country_iso_code);
+                    $payment=\App\Support\SwissPaymentQr::withDebtor($payment,\App\Support\CompanyQrBilling::payerName((string)$client->full_name,$client),(string)($client->address??''),(string)$client->country_iso_code);
                     $value['payment_details']=json_encode($payment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
                 }
                 DB::table('service_invoices')->where('id',$created)->update(
