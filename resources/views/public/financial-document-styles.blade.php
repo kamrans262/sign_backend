@@ -90,7 +90,7 @@
     .signature-line { height: 2px; background: var(--placeholder); }
     .signature-caption { margin-top: 7px; font-size: 10px; color: var(--placeholder); }
     .payment-card { margin-top: 20px; padding: 15px; }
-    .section-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; }
+    .section-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
     .payment-status { margin: 5px 0 20px; font-size: 12px; }
     .payment-hint { margin: 0; color: var(--placeholder); font-size: 12px; line-height: 1.5; }
     .payment-fields { margin-top: 12px; display: grid; gap: 6px; }

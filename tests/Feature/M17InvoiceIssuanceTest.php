@@ -83,6 +83,10 @@ final class M17InvoiceIssuanceTest extends TestCase
         $anchor=app(\App\Services\SignedPdfService::class)->signatureAnchor($pdf,1);
         $this->assertSame(1,$anchor['page']??null);
         $this->assertLessThan(182,$anchor['y']);
+        if($dir=getenv('QR_TEST_OUTPUT_DIR')){
+            file_put_contents($dir.'/invoice-inline.pdf',$pdf);
+            file_put_contents($dir.'/invoice-inline.txt',\App\Support\SwissPaymentQr::payload($snapshot['payment_details'],'CHF',25944,$snapshot['number']));
+        }
         $this->postJson($url.'/issue',['confirm'=>true])->assertOk()
             ->assertJsonPath('data.document.sha256',$first['sha256']);
     }

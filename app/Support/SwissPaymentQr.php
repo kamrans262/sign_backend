@@ -144,18 +144,120 @@ final class SwissPaymentQr
         $pdf->SetFillColor(0,0,0);$pdf->Rect($cx-3,$cy-3,6,6,'F');
         $pdf->SetFillColor(255,255,255);$pdf->Rect($cx-.7,$cy-2.1,1.4,4.2,'F');$pdf->Rect($cx-2.1,$cy-.7,4.2,1.4,'F');
     }
+    private static function paymentLabels(string $locale): array
+    {
+        return [
+            'en'=>['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'],
+            'fr'=>['Récépissé','Section paiement','Compte / Payable à','Référence','Informations supplémentaires','Payable par (nom/adresse)','Monnaie','Montant','Point de dépôt','A détacher avant le versement'],
+            'de'=>['Empfangsschein','Zahlteil','Konto / Zahlbar an','Referenz','Zusätzliche Informationen','Zahlbar durch (Name/Adresse)','Währung','Betrag','Annahmestelle','Vor der Einzahlung abzutrennen'],
+            'it'=>['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni supplementari','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione','Da staccare prima del versamento'],
+        ][$locale]??['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'];
+    }
+
+    /** Electronic presentation only: flow inside the invoice margins, without
+     * a detachable-slip claim. The separate bank-format download is unchanged.
+     * Preserve a 46 mm QR and its quiet zone at actual PDF size. */
+    public static function appendInlinePaymentDetails(\FPDF $pdf,string $payload,string $locale,float $x,float $width): void
+    {
+        $r=explode("\n",$payload);$l=self::paymentLabels($locale);
+        $enc=static fn(string $v):string=>(string)iconv('UTF-8','Windows-1252//TRANSLIT//IGNORE',$v);
+        $account=implode(' ',str_split($r[3],4));
+        $creditCity=$r[8].' '.$r[9].($r[10]==='CH'?'':', '.$r[10]);
+        $debtorCity=$r[24].' '.$r[25].($r[26]==='CH'?'':', '.$r[26]);
+        $payer=$r[20]==='S';
+        $payerLabel=['en'=>'Payable by','fr'=>'Payable par','de'=>'Zahlbar durch','it'=>'Pagabile da'][$locale]??'Payable by';
+        $ref=$r[27]==='QRR'?substr($r[28],0,2).' '.implode(' ',str_split(substr($r[28],2),5)):'';
+        $leftWidth=$width*.29524;$middleWidth=59;
+        $rightWidth=$width-$leftWidth-$middleWidth-8;
+        $left=[[$l[2],$account."\n".$r[5]."\n".$creditCity]];
+        $right=[[$l[2],$account."\n".$r[5]."\n".trim($r[6].' '.$r[7])."\n".$creditCity]];
+        if($ref!==''){$left[]=[$l[3],$ref];$right[]=[$l[3],$ref];}
+        if($r[29]!=='')$right[]=[$l[4],$r[29]];
+        $left[]=[$payer?$payerLabel:$l[5],$payer?$r[21]."\n".$debtorCity:''];
+        $right[]=[$payer?$payerLabel:$l[5],$payer?$r[21]."\n".trim($r[22].' '.$r[23])."\n".$debtorCity:''];
+        // Measure text using the same font and widths that will be drawn.
+        $wrap=static function(string $text,float $w,int $size,bool $bold)use($pdf,$enc):array{
+            $pdf->SetFont('Arial',$bold?'B':'',$size);
+            $lines=[];
+            foreach(explode("\n",$enc($text)) as $paragraph){
+                $line='';
+                foreach(explode(' ',$paragraph) as $word){
+                    $candidate=$line===''?$word:$line.' '.$word;
+                    if($pdf->GetStringWidth($candidate)<=$w-2){$line=$candidate;continue;}
+                    if($line!==''){$lines[]=$line;$line='';}
+                    foreach(str_split($word) as $char){
+                        if($line!==''&&$pdf->GetStringWidth($line.$char)>$w-2){$lines[]=$line;$line='';}
+                        $line.=$char;
+                    }
+                }
+                $lines[]=$line;
+            }
+            return $lines;
+        };
+        $measure=static function(array $fields,float $w,int $size)use($wrap):array{
+            $out=[];$height=0;
+            foreach($fields as [$label,$value]){
+                $heading=$wrap($label,$w,8,true);$body=$value===''?[]:$wrap($value,$w,$size,false);
+                $h=count($heading)*3.5+($body?count($body)*3.6:13)+2;
+                $out[]=[$heading,$body,$h];$height+=$h;
+            }
+            return [$out,$height];
+        };
+        [$lf,$lh]=$measure($left,$leftWidth-8,9);
+        [$rf,$rh]=$measure($right,$rightWidth,9);
+        // Heading + QR + currency row + acceptance point. Long addresses grow
+        // the section instead of overlaying the QR or the amount.
+        $moneyY=max(68,13+$lh,4+$rh);
+        $height=$moneyY+17;
+        if($pdf->GetY()+8+$height>$pdf->GetPageHeight()-13.4056)$pdf->AddPage();
+        $pdf->SetX($x);$pdf->SetTextColor(18,37,54);$pdf->SetFont('Arial','B',12);
+        $pdf->Cell($width,7,$enc(AppLocale::text('Payment Details',$locale)),0,1);
+        $top=$pdf->GetY()+1;
+        $pdf->SetTextColor(0,0,0);$pdf->SetDrawColor(0,0,0);$pdf->SetLineWidth(.2);
+        $pdf->Rect($x,$top,$width,$height);$pdf->Line($x+$leftWidth,$top,$x+$leftWidth,$top+$height);
+        $line=static function(float $xx,float $yy,float $w,string $v,int $size,bool $bold=false)use($pdf,$enc):void{
+            $pdf->SetFont('Arial',$bold?'B':'',$size);$pdf->SetXY($xx,$yy);$pdf->Cell($w,4,$enc($v));
+        };
+        $fields=static function(array $data,float $xx,float $yy,float $w)use($pdf):void{
+            foreach($data as [$head,$body,$h]){
+                $start=$yy;$pdf->SetFont('Arial','B',8);
+                foreach($head as $v){$pdf->SetXY($xx,$yy);$pdf->Cell($w,3.5,$v);$yy+=3.5;}
+                if($body){
+                    $pdf->SetFont('Arial','',9);
+                    foreach($body as $v){$pdf->SetXY($xx,$yy);$pdf->Cell($w,3.6,$v);$yy+=3.6;}
+                }else{
+                    $pdf->SetLineWidth(.2);
+                    foreach([[0,0,1,1],[$w-2,0,-1,1],[0,12,1,-1],[$w-2,12,-1,-1]] as [$a,$b,$dx,$dy]){
+                        $pdf->Line($xx+$a,$yy+$b,$xx+$a+3*$dx,$yy+$b);
+                        $pdf->Line($xx+$a,$yy+$b,$xx+$a,$yy+$b+3*$dy);
+                    }
+                }
+                $yy=$start+$h;
+            }
+        };
+        $line($x+4,$top+4,$leftWidth-8,$l[0],11,true);
+        $line($x+$leftWidth+4,$top+4,$middleWidth-8,$l[1],11,true);
+        self::draw($pdf,$payload,$x+$leftWidth+6.5,$top+16);
+        $fields($lf,$x+4,$top+12,$leftWidth-8);
+        $fields($rf,$x+$leftWidth+$middleWidth+4,$top+4,$rightWidth);
+        $amount=number_format((float)$r[18],2,'.',' ');
+        foreach([$x+4,$x+$leftWidth+4] as $xx){
+            $line($xx,$top+$moneyY,18,$l[6],8,true);$line($xx+18,$top+$moneyY,29,$l[7],8,true);
+            $line($xx,$top+$moneyY+4,18,$r[19],10);$line($xx+18,$top+$moneyY+4,29,$amount,10);
+        }
+        $pdf->SetXY($x+4,$top+$height-5);$pdf->SetFont('Arial','B',7);
+        $pdf->Cell($leftWidth-8,3,$enc($l[8]),0,0,'R');
+        $pdf->SetXY($x,$top+$height+3);
+        $pdf->SetTextColor(18,37,54);$pdf->SetDrawColor(228,234,240);
+    }
+
     /** Full-size 210 x 105 mm slip at the lower edge of the current page
      * when there is room. Never overlap content or shrink the payment code.
      * Standalone downloads still get their own A4 page. */
     public static function appendPaymentPart(\FPDF $pdf,string $payload,string $locale,bool $integrate=false): void
     {
         $rows=explode("\n",$payload);
-        $labels=[
-            'en'=>['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'],
-            'fr'=>['Récépissé','Section paiement','Compte / Payable à','Référence','Informations supplémentaires','Payable par (nom/adresse)','Monnaie','Montant','Point de dépôt','A détacher avant le versement'],
-            'de'=>['Empfangsschein','Zahlteil','Konto / Zahlbar an','Referenz','Zusätzliche Informationen','Zahlbar durch (Name/Adresse)','Währung','Betrag','Annahmestelle','Vor der Einzahlung abzutrennen'],
-            'it'=>['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni supplementari','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione','Da staccare prima del versamento'],
-        ][$locale]??['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'];
+        $labels=self::paymentLabels($locale);
         if(!$integrate || $pdf->PageNo()===0 || $pdf->GetY()>182) $pdf->AddPage('P','A4');
         $pdf->SetAutoPageBreak(false);
         if($integrate){
