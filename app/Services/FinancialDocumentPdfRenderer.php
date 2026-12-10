@@ -70,7 +70,7 @@ final class FinancialDocumentPdfRenderer
         $logo=public_path('admin-assets/logo.png');
         if(is_file($logo)) {
             // Same PNG and 132x43pt box as Flutter's Quote PDF.
-            $pdf->Image($logo,$cardInset,$compact?13.5:$cardInset,46.5667,15.1694,'PNG');
+            $pdf->Image($logo,$cardInset,$compact?($custom?17:13.5):$cardInset,46.5667,15.1694,'PNG');
         } else {
             $pdf->SetXY($cardInset,$cardInset);
             $pdf->Cell(62,12,'Sign2Digital',0,0,'L');
@@ -83,7 +83,7 @@ final class FinancialDocumentPdfRenderer
         $pdf->Cell($innerRight-125,6,self::label($s['number']),0,1,'R');
 
         $pdf->SetTextColor(...$ink);
-        $pdf->SetXY($cardInset,$compact?30:40);
+        $pdf->SetXY($cardInset,$compact?($custom?35:30):40);
         FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT,true);
         $pdf->MultiCell(88,$compact?4.5:6,self::label($s['company_name']));
         FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT);
@@ -170,7 +170,7 @@ final class FinancialDocumentPdfRenderer
             $description=self::label((string)$item['description'],max(1000,mb_strlen((string)$item['description'])));
             $lines=$pdf->wrappedLines($description,$tableWidths[0]-2);
             $height=max($compact?6.5:9,count($lines)*4.5+($compact?2:4));
-            if($pdf->GetY()+$height>270){$pdf->AddPage();$tableHeader();}
+            if($pdf->GetY()+$height>270){$pdf->AddPage();$tableHeader();$pdf->SetTextColor(...$ink);FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_BODY);}
             $pdf->SetX($pageInset);
             $x=$pdf->GetX();$y=$pdf->GetY();
             if($custom){

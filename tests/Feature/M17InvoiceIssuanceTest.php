@@ -49,6 +49,53 @@ final class M17InvoiceIssuanceTest extends TestCase
         return [$owner,$company,$id];
     }
 
+    public function test_pdf_styles_are_company_scoped_and_frozen_with_invoice(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice(true);
+        $prefs='/api/v1/document-preferences';
+        $url='/api/v1/invoices/'.$id;
+        $this->getJson($prefs)->assertOk()->assertJsonPath('data.pdf_style','default');
+        $this->patchJson($prefs,['pdf_style'=>'invalid'])->assertUnprocessable();
+        $this->patchJson($prefs,['pdf_style'=>'executive'])->assertOk()->assertJsonPath('data.pdf_style','executive');
+        $this->patchJson($prefs,['vat_basis_points'=>810])->assertOk()->assertJsonPath('data.pdf_style','executive');
+        $hashes=[];
+        foreach(\App\Support\CompanyPdfStyle::OPTIONS as $style){
+            foreach(['quote','invoice'] as $kind){
+                $sample=$this->get($prefs.'/pdf-style-preview?style='.$style.'&kind='.$kind)->assertOk()->assertHeader('Content-Type','application/pdf')->baseResponse->getContent();
+                $this->assertStringStartsWith('%PDF-',$sample);
+                $reader=new \setasign\Fpdi\Fpdi();
+                $pages=$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($sample));
+                $this->assertGreaterThan(0,$pages);
+                $this->assertNotNull(app(\App\Services\SignedPdfService::class)->signatureAnchor($sample,$pages));
+                $hashes[]=hash('sha256',$sample);
+                if($dir=getenv('QR_TEST_OUTPUT_DIR'))file_put_contents($dir.'/style-'.$style.'-'.$kind.'.pdf',$sample);
+            }
+        }
+        $this->assertCount(8,array_unique($hashes));
+        $this->assertDatabaseCount('service_invoice_issues',0);
+        $this->postJson($url.'/issue',['confirm'=>true])->assertOk();
+        $issue=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
+        $snapshot=json_decode($issue->snapshot,true,512,JSON_THROW_ON_ERROR);
+        $this->assertSame('executive',$snapshot['pdf_style']);
+        $original=$this->get($url.'/pdf')->assertOk()->baseResponse->getContent();
+        $this->patchJson($prefs,['pdf_style'=>'minimal'])->assertOk();
+        $this->get($url.'/pdf')->assertOk()->assertContent($original);
+        $renderer=app(\App\Services\FinancialDocumentPdfRenderer::class);
+        foreach(\App\Support\CompanyPdfStyle::OPTIONS as $style){
+            $fixture=array_replace($snapshot,['pdf_style'=>$style]);
+            $bytes=$renderer->render($fixture,static fn()=>throw new \LogicException('No photos'));
+            $reader=new \setasign\Fpdi\Fpdi();
+            $pages=$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($bytes));
+            $this->assertNotNull(app(\App\Services\SignedPdfService::class)->signatureAnchor($bytes,$pages));
+            if($dir=getenv('QR_TEST_OUTPUT_DIR'))file_put_contents($dir.'/style-'.$style.'-qr.pdf',$bytes);
+        }
+        if($dir=getenv('QR_TEST_OUTPUT_DIR'))file_put_contents($dir.'/styles-qr.txt',\App\Support\SwissPaymentQr::payload($snapshot['payment_details'],'CHF',$snapshot['amount_due_at_issue_minor'],$snapshot['number']));
+        [$other,$otherCompany,$otherId]=$this->readyInvoice(false);
+        $this->getJson($prefs)->assertOk()->assertJsonPath('data.pdf_style','default');
+        $this->assertDatabaseHas('company_document_preferences',['company_id'=>$company->id,'pdf_style'=>'minimal']);
+    }
+
     public function test_unissued_document_lookup_is_explicit_and_not_a_missing_invoice(): void
     {
         Storage::fake('local');
