@@ -584,8 +584,6 @@ final class InvoiceDocumentService
         }
         $issue=$this->issueRow($company->id,$invoice);
         $snapshot=$this->verifiedSnapshot($issue);
-        abort_unless(strcasecmp(trim($data['recipient_email']),trim((string)$snapshot['client_email']))===0,
-            422,'Send the signing request to the invoice customer.');
         $previous=DB::table('service_invoice_deliveries')
             ->where('company_id',$company->id)->where('request_key',$data['request_key'])->first();
         if($previous){
@@ -597,6 +595,8 @@ final class InvoiceDocumentService
             return ['delivered'=>true,'pdf_attached'=>$previous->mode==='pdf',
                 'pdf_sha256'=>$this->signedRow($issue)?->signed_pdf_sha256??$issue->pdf_sha256,'replayed'=>true];
         }
+        abort_unless(strcasecmp(trim($data['recipient_email']),trim((string)$snapshot['client_email']))===0,
+            422,'Send the signing request to the invoice customer.');
         // Serialize delivery reservation. An HTTP timeout does not prove that
         // SMTP failed; a pending attempt must be reconciled before retrying.
         [$link,$id]=DB::transaction(function()use($company,$invoice,$issue,$data,$request){
