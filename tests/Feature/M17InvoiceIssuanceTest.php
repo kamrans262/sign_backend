@@ -87,6 +87,25 @@ final class M17InvoiceIssuanceTest extends TestCase
             ->assertJsonPath('data.document.sha256',$first['sha256']);
     }
 
+    public function test_qr_billing_customer_payment_view_leaves_unverified_payer_blank(): void
+    {
+        $payment=['iban'=>'CH9300762011623852957','accountHolder'=>'Example Company',
+            'street'=>'Example Street','buildingNumber'=>'1','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];
+        $variables=['payment'=>$payment,'paymentMinor'=>129720,'paymentCurrency'=>'CHF','paymentNumber'=>'INV-009'];
+        $html=view('public.payment-qr',$variables)->render();
+        $this->assertSame(2,substr_count($html,'class="swiss-empty-payer"'));
+        $this->assertStringContainsString('Receipt',$html);
+        $this->assertStringContainsString('Payment part',$html);
+        $this->assertStringContainsString('1 297.20',$html);
+        $this->assertStringContainsString('data:image/svg+xml;base64,',$html);
+        $this->assertStringNotContainsString('swiss-payment-slip',view('public.payment-qr',array_replace($variables,['paymentMinor'=>0]))->render());
+        $variables['payment']=\App\Support\SwissPaymentQr::withDebtor($payment,'Example Customer SARL','Rue de Lausanne 25, 1201 Genève, CH','');
+        $html=view('public.payment-qr',$variables)->render();
+        $this->assertSame(2,substr_count($html,'Example Customer SARL'));
+        $this->assertStringContainsString('Rue de Lausanne 25',$html);
+        $this->assertStringNotContainsString('class="swiss-empty-payer"',$html);
+    }
+
     public function test_issue_is_server_authoritative_revision_bound_and_idempotent(): void
     {
         Storage::fake('local');

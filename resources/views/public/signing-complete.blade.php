@@ -25,7 +25,7 @@
   <main>
     <div class="success" aria-hidden="true">✓</div>
     <h1>{{ \App\Support\PublicPageText::tr('Document Signed!') }}</h1>
-    <p>Thank you. Your signature has been added to the approved quote.</p>
+    <p>{{ \App\Support\PublicPageText::tr('Thank you. Your signature has been added to the approved quote.') }}</p>
     <div class="details" aria-label="Signature receipt">
       <div class="row"><span class="label">{{ \App\Support\PublicPageText::tr('Quote:') }}</span><span>{{ $receipt['quoteNumber'] }}</span></div>
       <div class="row"><span class="label">{{ \App\Support\PublicPageText::tr('Signed By:') }}</span><span>{{ $receipt['signerName'] }}</span></div>

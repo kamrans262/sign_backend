@@ -173,7 +173,8 @@
       .terms-section p { font-size:11px;line-height:1.3; }
       .payment-card { margin-top:8px; padding:8px; }
       .swiss-payment-slip { margin-top:5px; }
-      .swiss-payment-actions,.customer-signing-interactive,.invoice-signed { display:none !important; }
+      .swiss-payment-actions a,.customer-signing-interactive,.invoice-signed { display:none !important; }
+      .swiss-payment-actions { font-size:8px;margin-top:3px; }
       .swiss-payment-main { gap:6px;padding:8px; }
       .swiss-receipt { padding:8px; }
       .swiss-payment-slip h3 { margin-bottom:6px; }
