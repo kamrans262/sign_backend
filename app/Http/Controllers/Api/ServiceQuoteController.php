@@ -241,6 +241,12 @@ class ServiceQuoteController extends Controller
         $data = array_merge($data, $this->amounts($items,
             (int)$data['vat_basis_points'], (int)$data['deposit_basis_points'], $fixedDeposit));
         return DB::transaction(function () use ($request,$quote,$data,$items,$company,$expectedRevision): ServiceQuote {
+            $settings=\App\Support\CompanyQrBilling::read((int)$company->id);
+            if($settings!==null){
+                // Centralized settings are authoritative for draft payment instructions.
+                // Approved/sent revisions and their frozen PDFs never change.
+                $data['payment_details']=\App\Support\CompanyQrBilling::payment($settings);
+            }
             if ($quote === null) {
                 $number = app(\App\Services\CompanyDocumentNumberService::class)
                     ->next((int)$company->id,'quote');

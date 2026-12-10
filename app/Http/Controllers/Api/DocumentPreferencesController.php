@@ -28,6 +28,7 @@ final class DocumentPreferencesController
         return $this->response([
             'vat_basis_points' => $row?->vat_basis_points === null ? null : (int) $row->vat_basis_points,
             'texts' => (object) $texts,
+            'qr_billing' => \App\Support\CompanyQrBilling::read((int)$request->attributes->get('company')->id) ?? \App\Support\CompanyQrBilling::defaults($request->attributes->get('company')),
             'defaults' => \App\Support\AppLocale::invoiceDefaults(\App\Support\AppLocale::forRequest($request)),
         ]);
     }
@@ -40,6 +41,15 @@ final class DocumentPreferencesController
             'vat_basis_points' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10000'],
             'texts' => ['sometimes', 'array:'.implode(',', self::TEXT_KEYS)],
             'texts.*' => ['nullable', 'string', 'max:6000'],
+            'qr_billing'=>['sometimes','array:enabled,iban,accountHolder,street,buildingNumber,postalCode,city,country'],
+            'qr_billing.enabled'=>['required_with:qr_billing','boolean'],
+            'qr_billing.iban'=>['nullable','string','max:48'],
+            'qr_billing.accountHolder'=>['nullable','string','max:70'],
+            'qr_billing.street'=>['nullable','string','max:70'],
+            'qr_billing.buildingNumber'=>['nullable','string','max:16'],
+            'qr_billing.postalCode'=>['nullable','string','max:16'],
+            'qr_billing.city'=>['nullable','string','max:35'],
+            'qr_billing.country'=>['nullable','string','size:2'],
         ]);
         DB::transaction(function () use ($company, $request, $data): void {
             $locked = \App\Models\Company::whereKey($company->id)->lockForUpdate()->firstOrFail();
@@ -63,6 +73,7 @@ final class DocumentPreferencesController
             DB::table('company_document_preferences')->updateOrInsert(['company_id' => $company->id], [
                 'vat_basis_points' => array_key_exists('vat_basis_points', $data) ? $data['vat_basis_points'] : $current?->vat_basis_points,
                 'texts' => json_encode((object) $texts, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'qr_billing' => array_key_exists('qr_billing',$data) ? json_encode(\App\Support\CompanyQrBilling::normalize($data['qr_billing']),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE) : $current?->qr_billing,
             ]);
         });
         return $this->show($request);
