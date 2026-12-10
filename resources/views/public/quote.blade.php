@@ -38,7 +38,7 @@
         <tbody>
           @foreach($quote->items as $item)
           <tr>
-            <td>{{ $item->title }}</td>
+            <td>{{ implode("\n",array_filter([(string)$item->title,(string)$item->description,$item->dimensions?'Dimensions: '.$item->dimensions:''],fn($v)=>trim($v)!=='')) }}</td>
             <td>{{ $item->quantity }}</td>
             <td>{{ $item->unit_price_minor===null?'—':$quote->currency.' '.number_format($item->unit_price_minor/100,2) }}</td>
             <td>{{ $item->unit_price_minor===null || $item->quantity===null?'—':$quote->currency.' '.number_format(($item->quantity*$item->unit_price_minor)/100,2) }}</td>
@@ -55,6 +55,10 @@
         <div class="summary-row"><span class="summary-label">{{ \App\Support\PublicPageText::tr('Remaining after deposit') }}</span><span class="summary-amount">{{ $quote->currency }} {{ number_format(($quote->total_minor-$quote->deposit_minor)/100,2) }}</span></div>
         @endif
       </div>
+      <div class="signature-fields" aria-label="Signature lines">
+        <div class="signature-field"><div class="signature-line"></div><div class="signature-caption">{{ \App\Support\PublicPageText::tr('Customer Signature') }}</div></div>
+        <div class="signature-field"><div class="signature-line"></div><div class="signature-caption">{{ \App\Support\PublicPageText::tr('Date') }}</div></div>
+      </div>
       @php($quotePhotos = $quote->items->flatMap(fn($item) => $item->photoData()))
       @if($quotePhotos->isNotEmpty())
       <div style="padding:20px;break-inside:auto">
@@ -68,14 +72,6 @@
         @endforeach
       </div>
       @endif
-      <div class="signature-fields" aria-label="Signature lines">
-        <div class="signature-field"><div class="signature-line"></div><div class="signature-caption">{{ \App\Support\PublicPageText::tr('Customer Signature') }}</div></div>
-        <div class="signature-field"><div class="signature-line"></div><div class="signature-caption">{{ \App\Support\PublicPageText::tr('Date') }}</div></div>
-      </div>
-    </section>
-    <section class="terms-section" id="quote-general-terms">
-      <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
-      <p>{{ trim((string) $quote->terms) === '' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $quote->terms }}</p>
     </section>
     @if(!empty($businessSignatureDataUrl))
       <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Business Signature') }}" style="margin-top:20px;padding:20px">
@@ -85,6 +81,10 @@
       </section>
     @endif
     @include('public.payment-qr',['payment'=>$quote->payment_details,'paymentMinor'=>$quote->deposit_minor,'paymentCurrency'=>$quote->currency,'paymentNumber'=>$quote->custom_quote_number?:$quote->reference_number])
+    <section class="terms-section" id="quote-general-terms">
+      <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
+      <p>{{ trim((string) $quote->terms) === '' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $quote->terms }}</p>
+    </section>
     @if(isset($signing) && isset($signingToken))
       @include('public.signing-form')
     @endif

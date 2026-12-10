@@ -67,9 +67,9 @@ final class FinancialDocumentPdfRenderer
 
         $pdf->SetTextColor(...$ink);
         $pdf->SetXY($cardInset,$compact?30:40);
-        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER,true);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT,true);
         $pdf->MultiCell(88,$compact?4.5:6,self::label($s['company_name']));
-        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT);
         $pdf->SetTextColor(...$grey);
         if($s['company_address']) {
             $pdf->SetX($cardInset);
@@ -86,7 +86,7 @@ final class FinancialDocumentPdfRenderer
         FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BILL_TO,true);
         $pdf->Cell(85,$compact?6:7,$t('Bill To:'),0,1);
         $pdf->SetTextColor(...$grey);
-        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT);
         $pdf->SetX($cardInset);
         $pdf->MultiCell(85,$compact?4.5:6,self::label($s['client_name']));
         if($s['billing_address']) {
@@ -109,12 +109,12 @@ final class FinancialDocumentPdfRenderer
             [$t($isQuote?'Valid Until:':'Due date'),$date($s['due_date'])],
         ] as [$label,$value]) {
             $pdf->SetXY($dateGroupLeft,$metaY);
-            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER,true);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT,true);
             $pdf->SetTextColor(...$ink);
             $pdf->MultiCell(30,$compact?4.5:6,$label,0,'R');
             $labelEnd=$pdf->GetY();
             $pdf->SetXY($dateGroupLeft+32.1167,$metaY);
-            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT);
             $pdf->SetTextColor(...$grey);
             $pdf->MultiCell(35.8833,$compact?4.5:6,$value,0,'R');
             $metaY=max($labelEnd,$pdf->GetY())+($compact?1:2.822);
@@ -127,14 +127,14 @@ final class FinancialDocumentPdfRenderer
         $pdf->SetY($headerBottom+($compact?2:4.2333));
 
         // Quotation 4:1:2.2:2.2 table proportions across 38pt margins.
-        $tableWidths=[77.95,19.49,42.87,42.8788];
+        $tableWidths=[$cardWidth*18/42,$cardWidth*4/42,$cardWidth*10/42,$cardWidth*10/42];
         $tableHeader=function()use($pdf,$blue,$pageInset,$tableWidths,$t,$compact):void {
             $pdf->SetX($pageInset);
             $pdf->SetFillColor(...$blue);
             $pdf->SetTextColor(255,255,255);
-            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER,true);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER);
             $pdf->Cell($tableWidths[0],$compact?7:10,$t('Description'),0,0,'L',true);
-            $pdf->Cell($tableWidths[1],$compact?7:10,$t('Qty'),0,0,'R',true);
+            $pdf->Cell($tableWidths[1],$compact?7:10,$t('Qty'),0,0,'C',true);
             $pdf->Cell($tableWidths[2],$compact?7:10,$t('Unit Price'),0,0,'R',true);
             $pdf->Cell($tableWidths[3],$compact?7:10,$t('Total'),0,1,'R',true);
         };
@@ -156,7 +156,7 @@ final class FinancialDocumentPdfRenderer
                 $pdf->Cell($tableWidths[0]-4,4.5,$line,0,2,'L');
             }
             $pdf->SetXY($x+$tableWidths[0],$y);
-            $pdf->Cell($tableWidths[1],$height,(string)$item['quantity'],'B',0,'R');
+            $pdf->Cell($tableWidths[1],$height,(string)$item['quantity'],'B',0,'C');
             $pdf->Cell($tableWidths[2],$height,$money((int)$item['unit_price_minor']),'B',0,'R');
             $pdf->Cell($tableWidths[3],$height,$money((int)$item['total_minor']),'B',1,'R');
         }
@@ -168,14 +168,14 @@ final class FinancialDocumentPdfRenderer
             'VAT ('.rtrim(rtrim(number_format($s['vat_basis_points']/100,2,'.',''),'0'),'.').'%)'=>$money((int)$s['vat_minor']),
             'Total'=>$money((int)$s['total_minor']),
         ];
-        if($isQuote){
+        if($isQuote && $due>0){
             $label='Deposit due';
             if(($s['deposit_fixed_minor']??null)===null){
                 $label.=' ('.rtrim(rtrim(number_format($s['deposit_basis_points']/100,2,'.',''),'0'),'.').'%)';
             }
             $lines[$label]=$money($due);
             $lines['Remaining after deposit']=$money((int)$s['total_minor']-$due);
-        }else{
+        }elseif(!$isQuote){
             $lines['Deposit Paid']=$money((int)$s['deposit_paid_minor']);
             if(!empty($s['received_minor']))$lines['Amount Received']=$money((int)$s['received_minor']);
             $lines['Amount Due']=$money($due);
@@ -193,7 +193,7 @@ final class FinancialDocumentPdfRenderer
         $y=max(28,$pdf->GetY()+19);
         $pdf->SetDrawColor(138,154,168);$pdf->SetLineWidth(.4);
         $pdf->Line($x,$y,$x+$w,$y);$pdf->Line($dateX,$y,$dateX+$w,$y);
-        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_BODY);$pdf->SetTextColor(...$grey);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CAPTION);$pdf->SetTextColor(...$grey);
         $pdf->SetXY($x,$y+1);$pdf->Cell($w,4,$t('Customer Signature'));
         $pdf->SetXY($dateX,$y+1);$pdf->Cell($w,4,$t('Date'));
         $pdf->SetSubject(sprintf('S2D-SIG-V1:%d:%.3f:%.3f:%.3f:%.3f',$pdf->PageNo(),$x,$y,$dateX,$w));
@@ -245,9 +245,9 @@ final class FinancialDocumentPdfRenderer
         if($s['notes']) {
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::heading($pdf,$t('Notes'),$pageInset,$cardWidth);
-            $pdf->SetTextColor(...$grey);
+            $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
-            $pdf->MultiCell(172,5,self::label($s['notes'],max(650,mb_strlen($s['notes']))));
+            $pdf->MultiCell($cardWidth,5,self::label($s['notes'],max(650,mb_strlen($s['notes']))));
             $pdf->Ln($compact?2:8);
         }
         if($paymentQr!==null)\App\Support\SwissPaymentQr::appendInlinePaymentDetails($pdf,$paymentQr,$lang,$pageInset,$cardWidth);
@@ -268,7 +268,7 @@ final class FinancialDocumentPdfRenderer
         {
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::heading($pdf,$t('General Terms & Conditions'),$pageInset,$cardWidth);
-            $pdf->SetTextColor(...$grey);
+            $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
             $terms=trim((string)$s['terms'])===''?\App\Support\AppLocale::text('No terms and conditions have been provided.',$lang):(string)$s['terms'];
             $pdf->MultiCell($cardWidth,5,self::label($terms,max(650,mb_strlen($terms))));

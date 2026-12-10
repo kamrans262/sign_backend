@@ -8,8 +8,6 @@
   <title>{{ \App\Support\PublicPageText::tr('Invoice') }} {{ $details['number'] }} | Sign2Digital</title>
   @include('public.financial-document-styles')
   <style>
-    .document-top .issuer { display:block; margin-top:12px; line-height:1.45; overflow-wrap:anywhere; }
-    .issuer span { display:block; color:var(--placeholder); font-size:12px; white-space:pre-line; }
     .invoice-photos { padding:20px; }
     .invoice-photo-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:10px; }
     .invoice-photo-grid img { width:100%; height:110px; object-fit:contain; border-radius:6px; }
@@ -21,14 +19,11 @@
     .invoice-download-actions .invoice-download-primary { background:var(--primary);color:#fff; }
     @media print { .invoice-download-actions { display:none; } }
     .invoice-signature-fields { padding-top:20px; }
-    .invoice-signature-value { height:80px; display:flex; align-items:flex-end; padding-bottom:8px; color:var(--ink); font-size:13px; overflow-wrap:anywhere; }
+    .invoice-signature-value { height:80px; display:flex; align-items:flex-end; padding-bottom:8px; color:var(--ink); font-size:var(--fd-signature); overflow-wrap:anywhere; }
     .invoice-signature-value img { display:block; max-width:100%; max-height:72px; object-fit:contain; object-position:left bottom; }
     .invoice-signature-fields .signature-caption { color:#667085; }
-    .invoice-preview .item-table td:first-child { white-space:pre-wrap; font-size:12px; }
-    .invoice-preview .bill-to span,.invoice-preview .date-line span,.invoice-preview .summary-label,.invoice-preview .item-table td { color:#667085; }
-    .invoice-preview .item-table td:first-child { color:var(--ink); }
     .invoice-preview .summary-row.grand-total .summary-label { color:#fff; }
-    @media(max-width:401px){ .invoice-preview .item-table td:first-child { font-size:10px; } .invoice-preview .summary { width:min(100%, 290px); } .invoice-preview .summary-amount { white-space:normal; } }
+    @media(max-width:401px){ .invoice-preview .summary { width:min(100%, 290px); } .invoice-preview .summary-amount { white-space:normal; } }
     @media print { .invoice-pdf-actions { display:none; } }
   </style>
 </head>

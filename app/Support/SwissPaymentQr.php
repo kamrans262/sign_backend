@@ -176,8 +176,8 @@ final class SwissPaymentQr
         $left[]=[$payer?$payerLabel:$l[5],$payer?$r[21]."\n".$debtorCity:''];
         $right[]=[$payer?$payerLabel:$l[5],$payer?$r[21]."\n".trim($r[22].' '.$r[23])."\n".$debtorCity:''];
         // Measure text using the same font and widths that will be drawn.
-        $wrap=static function(string $text,float $w,int $size,bool $bold)use($pdf,$enc):array{
-            $pdf->SetFont('Arial',$bold?'B':'',$size);
+        $wrap=static function(string $text,float $w,float $size,bool $bold)use($pdf,$enc):array{
+            \App\Services\FinancialDocumentPdfStyle::font($pdf,$size,$bold);
             $lines=[];
             foreach(explode("\n",$enc($text)) as $paragraph){
                 $line='';
@@ -194,17 +194,17 @@ final class SwissPaymentQr
             }
             return $lines;
         };
-        $measure=static function(array $fields,float $w,int $size)use($wrap):array{
+        $measure=static function(array $fields,float $w,float $size)use($wrap):array{
             $out=[];$height=0;
             foreach($fields as [$label,$value]){
-                $heading=$wrap($label,$w,9,true);$body=$value===''?[]:$wrap($value,$w,$size,false);
+                $heading=$wrap($label,$w,$size===\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT?\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT_LABEL:\App\Services\FinancialDocumentPdfStyle::QR_LABEL,true);$body=$value===''?[]:$wrap($value,$w,$size,false);
                 $h=count($heading)*3.5+($body?count($body)*3.8:13)+1.5;
-                $out[]=[$heading,$body,$h];$height+=$h;
+                $out[]=[$heading,$body,$h,$size];$height+=$h;
             }
             return [$out,$height];
         };
-        [$lf,$lh]=$measure($left,$leftWidth-8,10);
-        [$rf,$rh]=$measure($right,$rightWidth,10);
+        [$lf,$lh]=$measure($left,$leftWidth-8,\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT);
+        [$rf,$rh]=$measure($right,$rightWidth,\App\Services\FinancialDocumentPdfStyle::QR_BODY);
         // Heading + QR + currency row + acceptance point. Long addresses grow
         // the section instead of overlaying the QR or the amount.
         $moneyY=max(65,12+$lh,4+$rh);
@@ -216,15 +216,15 @@ final class SwissPaymentQr
         $top=$pdf->GetY()+1;
         $pdf->SetTextColor(0,0,0);$pdf->SetDrawColor(0,0,0);$pdf->SetLineWidth(.2);
         $pdf->Rect($x,$top,$width,$height);$pdf->Line($x+$leftWidth,$top,$x+$leftWidth,$top+$height);
-        $line=static function(float $xx,float $yy,float $w,string $v,int $size,bool $bold=false)use($pdf,$enc):void{
-            $pdf->SetFont('Arial',$bold?'B':'',$size);$pdf->SetXY($xx,$yy);$pdf->Cell($w,4,$enc($v));
+        $line=static function(float $xx,float $yy,float $w,string $v,float $size,bool $bold=false)use($pdf,$enc):void{
+            \App\Services\FinancialDocumentPdfStyle::font($pdf,$size,$bold);$pdf->SetXY($xx,$yy);$pdf->Cell($w,4,$enc($v));
         };
         $fields=static function(array $data,float $xx,float $yy,float $w)use($pdf):void{
-            foreach($data as [$head,$body,$h]){
-                $start=$yy;$pdf->SetFont('Arial','B',9);
+            foreach($data as [$head,$body,$h,$size]){
+                $start=$yy;\App\Services\FinancialDocumentPdfStyle::font($pdf,$size===\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT?\App\Services\FinancialDocumentPdfStyle::QR_RECEIPT_LABEL:\App\Services\FinancialDocumentPdfStyle::QR_LABEL,true);
                 foreach($head as $v){$pdf->SetXY($xx,$yy);$pdf->Cell($w,3.5,$v);$yy+=3.5;}
                 if($body){
-                    $pdf->SetFont('Arial','',10);
+                    \App\Services\FinancialDocumentPdfStyle::font($pdf,$size);
                     foreach($body as $v){$pdf->SetXY($xx,$yy);$pdf->Cell($w,3.8,$v);$yy+=3.8;}
                 }else{
                     $pdf->SetLineWidth(.2);
@@ -236,17 +236,17 @@ final class SwissPaymentQr
                 $yy=$start+$h;
             }
         };
-        $line($x+4,$top+4,$leftWidth-8,$l[0],12,true);
-        $line($x+$leftWidth+4,$top+4,$middleWidth-8,$l[1],12,true);
+        $line($x+4,$top+4,$leftWidth-8,$l[0],\App\Services\FinancialDocumentPdfStyle::QR_HEADING,true);
+        $line($x+$leftWidth+4,$top+4,$middleWidth-8,$l[1],\App\Services\FinancialDocumentPdfStyle::QR_HEADING,true);
         self::draw($pdf,$payload,$x+$leftWidth+6.5,$top+13);
         $fields($lf,$x+4,$top+12,$leftWidth-8);
         $fields($rf,$x+$leftWidth+$middleWidth+4,$top+4,$rightWidth);
         $amount=number_format((float)$r[18],2,'.',' ');
         foreach([$x+4,$x+$leftWidth+4] as $xx){
-            $line($xx,$top+$moneyY,18,$l[6],9,true);$line($xx+18,$top+$moneyY,29,$l[7],9,true);
-            $line($xx,$top+$moneyY+4,18,$r[19],10);$line($xx+18,$top+$moneyY+4,29,$amount,10);
+            $line($xx,$top+$moneyY,18,$l[6],\App\Services\FinancialDocumentPdfStyle::QR_LABEL,true);$line($xx+18,$top+$moneyY,29,$l[7],\App\Services\FinancialDocumentPdfStyle::QR_LABEL,true);
+            $line($xx,$top+$moneyY+4,18,$r[19],\App\Services\FinancialDocumentPdfStyle::QR_BODY);$line($xx+18,$top+$moneyY+4,29,$amount,\App\Services\FinancialDocumentPdfStyle::QR_BODY);
         }
-        $pdf->SetXY($x+4,$top+$height-5);$pdf->SetFont('Arial','B',7);
+        $pdf->SetXY($x+4,$top+$height-5);\App\Services\FinancialDocumentPdfStyle::font($pdf,\App\Services\FinancialDocumentPdfStyle::QR_ACCEPTANCE,true);
         $pdf->Cell($leftWidth-8,3,$enc($l[8]),0,0,'R');
         $pdf->SetXY($x,$top+$height+2);
         $pdf->SetTextColor(18,37,54);$pdf->SetDrawColor(228,234,240);
