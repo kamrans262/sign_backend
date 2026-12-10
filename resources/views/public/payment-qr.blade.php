@@ -1,6 +1,9 @@
-@php($raastPayload=\App\Support\PakistanPaymentQr::payload($payment??null,$paymentCurrency,(int)$paymentMinor))
+@php
+  $raastPayload=\App\Support\PakistanPaymentQr::payload($payment??null,$paymentCurrency,(int)$paymentMinor);
+  $raastFields=$raastPayload!==null?\App\Support\PakistanPaymentQr::fields($raastPayload):null;
+  $paymentPayload=$raastPayload===null?\App\Support\SwissPaymentQr::payload($payment??null,$paymentCurrency,(int)$paymentMinor,$paymentNumber):null;
+@endphp
 @if($raastPayload!==null)
-@php($raastFields=\App\Support\PakistanPaymentQr::fields($raastPayload))
 <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Payment Details') }}" style="color:#122536">
   <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Payment Details') }} — Raast</h2>
   <div style="display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap">
@@ -16,9 +19,7 @@
   <a href="{{ $paymentSlipUrl }}" style="display:inline-block;margin-top:8px;color:#166282;text-decoration:underline;font-weight:600">Download Raast payment details</a>
   @endif
 </section>
-@else
-@php($paymentPayload=\App\Support\SwissPaymentQr::payload($payment??null,$paymentCurrency,(int)$paymentMinor,$paymentNumber))
-@if($paymentPayload!==null)
+@elseif($paymentPayload!==null)
 @php
   $qrRows=explode("\n",$paymentPayload);
   $qrLabels=[
@@ -86,5 +87,4 @@
     @endif
   </div>
 </section>
-@endif
 @endif
