@@ -46,7 +46,7 @@ final class SwissPaymentQr
 
     public static function payload(?array $payment,string $currency,int $minor,string $documentNumber): ?string
     {
-        if(!$payment || $minor<=0 || $minor>99999999999 || !in_array($currency,['CHF','EUR'],true))return null;
+        if(!$payment || ($payment['country']??null)==='PK' || $minor<=0 || $minor>99999999999 || !in_array($currency,['CHF','EUR'],true))return null;
         try{$p=CompanyQrBilling::normalize(['enabled'=>true]+$payment);}
         catch(\Illuminate\Validation\ValidationException){return null;}
         $qrr=self::isQrIban($p['iban']);
