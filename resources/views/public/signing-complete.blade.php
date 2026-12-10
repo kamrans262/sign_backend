@@ -25,14 +25,14 @@
   <main>
     <div class="success" aria-hidden="true">✓</div>
     <h1>{{ \App\Support\PublicPageText::tr('Document Signed!') }}</h1>
-    <p>Thank you. Your signature has been added to the approved quote, and the completed signed PDF is available below.</p>
+    <p>Thank you. Your signature has been added to the approved quote.</p>
     <div class="details" aria-label="Signature receipt">
       <div class="row"><span class="label">{{ \App\Support\PublicPageText::tr('Quote:') }}</span><span>{{ $receipt['quoteNumber'] }}</span></div>
       <div class="row"><span class="label">{{ \App\Support\PublicPageText::tr('Signed By:') }}</span><span>{{ $receipt['signerName'] }}</span></div>
       <div class="row"><span class="label">{{ \App\Support\PublicPageText::tr('Date and Time:') }}</span><span>{{ \Illuminate\Support\Carbon::parse($receipt['signedAt'])->utc()->format('j F Y, H:i') }} UTC</span></div>
       <div class="row"><span class="label">{{ \App\Support\PublicPageText::tr('IP address:') }}</span><span>{{ $receipt['ipAddress'] ?? 'Not available' }}</span></div>
     </div>
-    <a class="button" href="{{ route('signing.public.signedPdf.browser',['token'=>$token]) }}">{{ \App\Support\PublicPageText::tr('Download Signed Document') }}</a>
+    <a href="{{ route('signing.public.signedPdf.browser',['token'=>$token]) }}" style="color:#166282;text-decoration:underline;font-weight:600">{{ \App\Support\PublicPageText::tr('Download PDF') }}</a>
   </main>
 </body>
 </html>

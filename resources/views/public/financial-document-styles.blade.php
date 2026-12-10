@@ -75,11 +75,11 @@
     .item-table tbody tr + tr td { border-top: 1px solid var(--table-lines); }
     /* Table column 3 (Unit Price) + column 4 (Total): 2 / 4.2 of table width.
        Amounts end at the same 20px inset as the Total cells above. */
-    .summary { width: 47.619%; margin: 10px 0 0 auto; }
+    .summary { width: min(100%, 360px); margin: 10px 0 0 auto; }
     .summary-row {
       display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
       column-gap: 8px; align-items: start;
-      padding: 8px 20px 8px 4px; font-size: 12px; line-height: 1.5;
+      padding: 6px 16px 6px 8px; font-size: 12px; line-height: 1.5;
     }
     .summary-row .summary-label { min-width: 0; color: var(--placeholder); text-align: right; }
     .summary-row .summary-amount { min-width: 0; color: var(--ink); text-align: right; white-space: nowrap; }
@@ -103,7 +103,7 @@
        stacks when its inner card is below 340px; table narrows below 360px. */
     @media (max-width: 600px) {
       /* Readable percentages and totals on narrow customer devices. */
-      .summary { width: 75%; margin-right: 0; }
+      .summary { width: min(100%, 290px); margin-right: 0; }
       .summary-row { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
       .summary-row .summary-label { text-align: left; }
     }
@@ -116,11 +116,70 @@
       .item-table th:first-child, .item-table td:first-child { padding-left: 8px; }
       .item-table th:last-child, .item-table td:last-child { padding-right: 6px; }
     }
+    /* Screen rendition of the Swiss receipt and payment part. The
+       downloadable bank-format PDF is still the authoritative paper slip. */
+    .swiss-payment-card { color:#122536; padding:15px; }
+    .swiss-payment-slip { display:grid;grid-template-columns:29.524% minmax(0,1fr);
+      margin-top:10px;border:1px solid #111;color:#000;background:#fff;
+      font:400 12px/1.3 Arial,Helvetica,sans-serif;letter-spacing:0; }
+    .swiss-payment-slip h3 { margin:0 0 12px;font-size:15px;font-weight:700; }
+    .swiss-receipt { min-width:0;display:flex;flex-direction:column;
+      padding:12px;border-right:1px solid #111;font-size:10px; }
+    .swiss-payment-main { display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);
+      min-width:0;gap:12px;padding:12px; }
+    .swiss-code-column,.swiss-payment-addresses { min-width:0; }
+    .swiss-payment-code { display:block;width:100%;max-width:224px;height:auto;
+      aspect-ratio:1;object-fit:contain;background:#fff; }
+    .swiss-field { margin:0 0 8px;overflow-wrap:anywhere; }
+    .swiss-field strong,.swiss-money strong { display:block;font-size:.85em;font-weight:700; }
+    .swiss-money { display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-variant-numeric:tabular-nums; }
+    .swiss-money span { display:block;white-space:nowrap; }
+    .swiss-receipt .swiss-money { margin-top:auto;padding-top:12px; }
+    .swiss-acceptance { margin-top:14px;text-align:right;font-size:9px;font-weight:700; }
+    .swiss-empty-payer { min-height:52px;width:100%;margin-top:5px;
+      background:linear-gradient(#111,#111) left top/12px 1px no-repeat,
+        linear-gradient(#111,#111) left top/1px 12px no-repeat,
+        linear-gradient(#111,#111) right top/12px 1px no-repeat,
+        linear-gradient(#111,#111) right top/1px 12px no-repeat,
+        linear-gradient(#111,#111) left bottom/12px 1px no-repeat,
+        linear-gradient(#111,#111) left bottom/1px 12px no-repeat,
+        linear-gradient(#111,#111) right bottom/12px 1px no-repeat,
+        linear-gradient(#111,#111) right bottom/1px 12px no-repeat; }
+    .swiss-payment-actions { margin-top:9px;font-size:12px;color:#475467; }
+    .swiss-payment-actions p { margin:0 0 6px; }
+    .swiss-payment-actions a { color:var(--primary);font-weight:600; }
+    @media screen and (max-width:600px) {
+      .swiss-payment-slip { grid-template-columns:minmax(0,1fr); }
+      .swiss-payment-main { grid-row:1;grid-template-columns:minmax(0,1fr); }
+      .swiss-payment-code { width:224px;max-width:100%;margin:0 auto; }
+      .swiss-code-column .swiss-money { justify-content:center; }
+      .swiss-receipt { border-right:0;border-top:1px solid #111; }
+    }
     @media print {
       @page { size: A4; margin: 12mm; }
       body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      main { max-width: none; }
-      .screen-header { height: 72px; }
+      main { max-width: none; padding:0; }
+      .screen-header { display:none; }
+      .document-card { overflow:visible; }
+      .document-top { padding:8px 12px 0; }
+      .billing-section { padding:8px 12px 10px; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+      .item-table th,.item-table td { padding-top:5px;padding-bottom:5px; }
+      .summary { width: min(100%, 85mm); margin-top:5px; }
+      .summary-row { padding-top:3px;padding-bottom:3px; }
+      .signature-fields { padding:30px 12px 8px; }
+      .invoice-preview .invoice-signature-value { height:48px; }
+      .terms-section { margin-top:8px; }
+      .terms-section h2 { margin:0 0 4px; }
+      .terms-section p { font-size:11px;line-height:1.3; }
+      .payment-card { margin-top:8px; padding:8px; }
+      .swiss-payment-slip { margin-top:5px; }
+      .swiss-payment-actions,.customer-signing-interactive,.invoice-signed { display:none !important; }
+      .swiss-payment-main { gap:6px;padding:8px; }
+      .swiss-receipt { padding:8px; }
+      .swiss-payment-slip h3 { margin-bottom:6px; }
+      .swiss-field { margin-bottom:5px; }
+      .swiss-payment-code { max-width:190px; }
+      .swiss-empty-payer { min-height:34px; }
       .payment-card, .terms-section, .signature-fields { break-inside: avoid; }
       .item-table thead { display: table-header-group; }
       .item-table tr { break-inside: avoid; }

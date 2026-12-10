@@ -1,4 +1,4 @@
-<section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Customer Signature') }}" style="margin-top:20px;padding:20px">
+<section class="payment-card customer-signing-interactive" aria-label="{{ \App\Support\PublicPageText::tr('Customer Signature') }}" style="margin-top:20px;padding:20px">
   <h2 class="section-title" style="font-size:18px">{{ \App\Support\PublicPageText::tr('Customer Signature') }}</h2>
   @if(!empty($invoiceSigning))
   <p class="payment-hint" style="margin-top:10px">{{ \App\Support\PublicPageText::tr('Please review the invoice and its terms before signing.') }}</p>

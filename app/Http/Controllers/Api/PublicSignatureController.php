@@ -134,6 +134,8 @@ final class PublicSignatureController extends Controller
     {
         $item=$this->requestForToken($token);
         $quote=$item->quote;
+        $raast=\App\Support\PakistanPaymentQr::payload($quote->payment_details,$quote->currency,(int)$quote->deposit_minor);
+        if($raast!==null)return \App\Support\PakistanPaymentQr::paymentPdfResponse($raast,(int)$quote->deposit_minor,$quote->custom_quote_number?:$quote->reference_number);
         return \App\Support\SwissPaymentQr::paymentPdfResponse(\App\Support\SwissPaymentQr::payload(
             $quote->payment_details,$quote->currency,(int)$quote->deposit_minor,$quote->custom_quote_number?:$quote->reference_number));
     }

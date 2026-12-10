@@ -25,7 +25,7 @@
     .invoice-preview .bill-to span,.invoice-preview .date-line span,.invoice-preview .summary-label,.invoice-preview .item-table td { color:#667085; }
     .invoice-preview .item-table td:first-child { color:var(--ink); }
     .invoice-preview .summary-row.grand-total .summary-label { color:#fff; }
-    @media(max-width:401px){ .invoice-preview .item-table td:first-child { font-size:10px; } .invoice-preview .summary { width:88%; } .invoice-preview .summary-amount { white-space:normal; } }
+    @media(max-width:401px){ .invoice-preview .item-table td:first-child { font-size:10px; } .invoice-preview .summary { width:min(100%, 290px); } .invoice-preview .summary-amount { white-space:normal; } }
     @media print { .invoice-pdf-actions { display:none; } }
   </style>
 </head>
@@ -119,7 +119,6 @@
     </div>
     @endif
   </section>
-  @include('public.payment-qr',['payment'=>$details['payment_details']??null,'paymentMinor'=>$details['current_amount_due_minor'],'paymentCurrency'=>$details['currency'],'paymentNumber'=>$details['number'],'paymentSlipUrl'=>route('invoices.customer.payment',['token'=>$token,'lang'=>\App\Support\AppLocale::current()])])
   @if(!empty($details['notes']))
   <section class="terms-section"><h2>{{ \App\Support\PublicPageText::tr('Notes') }}</h2><p>{{ $details['notes'] }}</p></section>
   @endif
@@ -127,6 +126,7 @@
     <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
     <p>{{ trim((string)$details['terms'])==='' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $details['terms'] }}</p>
   </section>
+  @include('public.payment-qr',['payment'=>$details['payment_details']??null,'paymentMinor'=>$details['current_amount_due_minor'],'paymentCurrency'=>$details['currency'],'paymentNumber'=>$details['number'],'paymentSlipUrl'=>route('invoices.customer.payment',['token'=>$token,'lang'=>\App\Support\AppLocale::current()])])
   @if($details['customer_signed_at'])
   <section class="payment-card invoice-signed">
     <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Invoice Signed') }}</h2>

@@ -73,11 +73,11 @@
         <div class="signature-field"><div class="signature-line"></div><div class="signature-caption">{{ \App\Support\PublicPageText::tr('Date') }}</div></div>
       </div>
     </section>
-    @include('public.payment-qr',['payment'=>$quote->payment_details,'paymentMinor'=>$quote->deposit_minor,'paymentCurrency'=>$quote->currency,'paymentNumber'=>$quote->custom_quote_number?:$quote->reference_number])
     <section class="terms-section" id="quote-general-terms">
       <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
       <p>{{ trim((string) $quote->terms) === '' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $quote->terms }}</p>
     </section>
+    @include('public.payment-qr',['payment'=>$quote->payment_details,'paymentMinor'=>$quote->deposit_minor,'paymentCurrency'=>$quote->currency,'paymentNumber'=>$quote->custom_quote_number?:$quote->reference_number])
     @if(!empty($businessSignatureDataUrl))
       <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Business Signature') }}" style="margin-top:20px;padding:20px">
         <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Business Signature') }}</h2>

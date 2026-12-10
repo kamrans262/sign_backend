@@ -66,7 +66,12 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->assertSame(25944,$snapshot['amount_due_at_issue_minor']);
         $link=$this->postJson($url.'/customer-link')->assertOk()->json('data.secure_link');
         $path=(string)parse_url($link,PHP_URL_PATH);
-        $this->get($path)->assertOk()->assertSee('data:image/svg+xml;base64,',false)->assertSee('Download QR-bill');
+        $this->get($path)->assertOk()->assertSee('data:image/svg+xml;base64,',false)
+            ->assertSee('Download QR-bill')->assertSee('data-payment-layout="swiss-qr-bill"',false)
+            ->assertSee('Receipt')->assertSee('Payment part')->assertSee('Payable by')
+            ->assertSee('Example Customer SARL')->assertSee('1201 Genève')
+            ->assertDontSee('Download Signed PDF')
+            ->assertSeeInOrder(['id="invoice-terms"','data-payment-layout="swiss-qr-bill"'],false);
         $slip=$this->get($path.'/payment-slip')->assertOk()->assertHeader('Content-Type','application/pdf')->baseResponse->getContent();
         $this->assertStringStartsWith('%PDF-',$slip);
         $this->get('/invoice-view/'.str_repeat('a',64).'/payment-slip')->assertNotFound();
