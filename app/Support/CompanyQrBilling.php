@@ -32,7 +32,7 @@ final class CompanyQrBilling
         $explicit=false;
         if(count($lines)>=2 && ($code=$countryCode(end($lines)))!==null){
             $country=$code;array_pop($lines);$explicit=true;
-        }elseif(count($lines)>=2 && preg_match('/^(.+?)\s+([A-Z]{2})$/u',end($lines),$m) && ($code=$countryCode($m[2]))!==null){
+        }elseif(count($lines)>=1 && preg_match('/^(.+?)\s+([A-Z]{2})$/u',end($lines),$m) && ($code=$countryCode($m[2]))!==null){
             $country=$code;$lines[count($lines)-1]=$m[1];$explicit=true;
         }
         // No foreign country inferred from a phone prefix. For Swiss/LI
@@ -50,6 +50,9 @@ final class CompanyQrBilling
         }elseif($explicit && !in_array($country,['CH','LI'],true) && preg_match('/^([^\d]+?)\s+([0-9][A-Za-z0-9 -]{1,9})$/u',$lines[1],$m)){
             $city=trim($m[1]);$postal=trim($m[2]);
         }else return null;
+        $postalRules=['CH'=>'/^[0-9]{4}$/D','LI'=>'/^[0-9]{4}$/D','US'=>'/^[0-9]{5}(-[0-9]{4})?$/D',
+            'FR'=>'/^[0-9]{5}$/D','DE'=>'/^[0-9]{5}$/D','IT'=>'/^[0-9]{5}$/D','PK'=>'/^[0-9]{5}$/D','AT'=>'/^[0-9]{4}$/D'];
+        if(isset($postalRules[$country])&&!preg_match($postalRules[$country],$postal))return null;
         $street=$lines[0];$number='';
         if(preg_match('/^(.+?)\s+([0-9]+[A-Za-z]?(?:[-\/][0-9]+[A-Za-z]?)?)$/u',$street,$parts)){
             $street=$parts[1];$number=$parts[2];

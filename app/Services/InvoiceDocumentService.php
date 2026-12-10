@@ -343,14 +343,15 @@ final class InvoiceDocumentService
         }
         $pdf->Ln($compact?2:7.0556);
 
-        // Preserve the exact notes and terms; fresh customer signing is separate.
+        // Terms precede the physical Swiss strip, which must remain detachable
+        // at the bottom of the A4 page; the browser can place terms below it.
         if($s['notes']) {
             $pdf->SetTextColor(...$ink);
             $pdf->SetFont('Arial','B',11);
             $pdf->Cell(172,8,$t('Notes'),0,1);
             $pdf->SetTextColor(...$grey);
             $pdf->SetFont('Arial','',10);
-            $pdf->MultiCell(172,6,self::label($s['notes'],650));
+            $pdf->MultiCell(172,6,self::label($s['notes'],max(650,mb_strlen($s['notes']))));
             $pdf->Ln($compact?2:8);
         }
         if($s['terms']) {
@@ -359,7 +360,7 @@ final class InvoiceDocumentService
             $pdf->Cell($cardWidth,$compact?6:8,$t('General Terms & Conditions'),0,1);
             $pdf->SetTextColor(...$grey);
             $pdf->SetFont('Arial','',10);
-            $pdf->MultiCell($cardWidth,$compact?4:6,self::label($s['terms'],650));
+            $pdf->MultiCell($cardWidth,$compact?4:6,self::label($s['terms'],max(650,mb_strlen($s['terms']))));
         }
 
         if($paymentQr!==null)\App\Support\SwissPaymentQr::appendPaymentPart($pdf,$paymentQr,$lang,true);
