@@ -316,6 +316,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
             Route::get('/quotes/next-number', [\App\Http\Controllers\Api\ServiceQuoteController::class,'nextNumber'])->middleware('throttle:60,1');
             Route::post('/quotes', [\App\Http\Controllers\Api\ServiceQuoteController::class,'store']);
             Route::patch('/quotes/{quote}', [\App\Http\Controllers\Api\ServiceQuoteController::class,'update'])->whereNumber('quote');
+            Route::get('/quotes/{quote}/review-pdf', [\App\Http\Controllers\Api\ServiceQuoteController::class,'reviewPdf'])->whereNumber('quote')->middleware('throttle:30,1');
             Route::post('/quotes/{quote}/approve', [\App\Http\Controllers\Api\ServiceQuoteController::class,'approve'])->whereNumber('quote');
             Route::post('/quotes/{quote}/share', [\App\Http\Controllers\Api\ServiceQuoteController::class,'share'])->whereNumber('quote')
                 ->middleware('throttle:10,1');

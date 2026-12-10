@@ -365,6 +365,19 @@ class ServiceQuoteController extends Controller
         )]]);
     }
 
+    /** Generate the official review artifact from the saved, scoped revision.
+     * Approval still freezes the exact reviewed bytes and checks revision.
+     */
+    public function reviewPdf(Request $request,int $quote)
+    {
+        $data=$request->validate(['revision'=>['required','integer','min:1'],'lang'=>['nullable','in:en,fr,de,it']]);
+        $item=$this->scoped($request,$quote);
+        abort_unless((int)$item->revision===(int)$data['revision'],409,'Quote changed. Reload before approving.');
+        $bytes=app(\App\Services\QuoteFinancialPdfService::class)->render($item,$this->company($request),$data['lang']??\App\Support\AppLocale::current());
+        abort_if(strlen($bytes)>5*1024*1024,422,'The quote PDF exceeds 5 MB.');
+        return response($bytes,200,['Content-Type'=>'application/pdf','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+    }
+
     public function approve(Request $request, int $quote): JsonResponse
     {
         // Backwards-compatible optional revision guard. Updated clients submit
