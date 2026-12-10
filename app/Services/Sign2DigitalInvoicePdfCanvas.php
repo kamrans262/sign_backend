@@ -8,6 +8,27 @@ namespace App\Services;
  */
 final class Sign2DigitalInvoicePdfCanvas extends \FPDF
 {
+    /** Measure already encoded core-font text without shrinking its font. */
+    public function wrappedLines(string $text,float $width): array
+    {
+        $lines=[];
+        foreach(explode("\n",$text) as $paragraph){
+            $line='';
+            foreach(preg_split('/\s+/',trim($paragraph))?:[] as $word){
+                if($word==='')continue;
+                $candidate=$line===''?$word:$line.' '.$word;
+                if($this->GetStringWidth($candidate)<=$width-2){$line=$candidate;continue;}
+                if($line!==''){$lines[]=$line;$line='';}
+                foreach(str_split($word) as $char){
+                    if($line!==''&&$this->GetStringWidth($line.$char)>$width-2){$lines[]=$line;$line='';}
+                    $line.=$char;
+                }
+            }
+            $lines[]=$line;
+        }
+        return $lines?:[''];
+    }
+
     private function curve(float $x1, float $y1, float $x2, float $y2,
         float $x3, float $y3): void
     {

@@ -83,6 +83,24 @@ final class M17InvoiceIssuanceTest extends TestCase
         $anchor=app(\App\Services\SignedPdfService::class)->signatureAnchor($pdf,1);
         $this->assertSame(1,$anchor['page']??null);
         $this->assertLessThan(182,$anchor['y']);
+        // Exercise the two-line customer invoice shape as well, without
+        // altering the frozen original or its financial snapshot in storage.
+        $fixture=$snapshot;
+        $fixture['items']=[
+            ['description'=>'QR payment work','quantity'=>1,'unit_price_minor'=>1200,'total_minor'=>1200],
+            ['description'=>'Additional work','quantity'=>1,'unit_price_minor'=>100,'total_minor'=>100],
+        ];
+        $fixture['subtotal_minor']=1300;$fixture['vat_minor']=105;
+        $fixture['total_minor']=1405;$fixture['amount_due_at_issue_minor']=1405;
+        $fixture['company_address']='Example Road 25, 1200 Geneva, CH';
+        $fixture['company_vat']='CHE-123.456.789';
+        $fixture['terms']='Payment is due by the stated due date. Please include the invoice number with your payment. Additional work listed on this invoice is charged as agreed. Contact us if you have any questions regarding this invoice.';
+        $renderer=app(\App\Services\InvoiceDocumentService::class);
+        $method=new \ReflectionMethod($renderer,'pdf');
+        $sample=$method->invoke($renderer,$fixture);
+        $reader=new \setasign\Fpdi\Fpdi();
+        $this->assertSame(1,$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($sample)));
+        if($dir=getenv('QR_TEST_OUTPUT_DIR'))file_put_contents($dir.'/invoice-two-items.pdf',$sample);
         if($dir=getenv('QR_TEST_OUTPUT_DIR')){
             file_put_contents($dir.'/invoice-inline.pdf',$pdf);
             file_put_contents($dir.'/invoice-inline.txt',\App\Support\SwissPaymentQr::payload($snapshot['payment_details'],'CHF',25944,$snapshot['number']));

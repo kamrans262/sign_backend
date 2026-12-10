@@ -157,7 +157,7 @@ final class SwissPaymentQr
     /** Electronic presentation only: flow inside the invoice margins, without
      * a detachable-slip claim. The separate bank-format download is unchanged.
      * Preserve a 46 mm QR and its quiet zone at actual PDF size. */
-    public static function appendInlinePaymentDetails(\FPDF $pdf,string $payload,string $locale,float $x,float $width): void
+    public static function appendInlinePaymentDetails(\FPDF $pdf,string $payload,string $locale,float $x,float $width,bool $measureOnly=false): float
     {
         $r=explode("\n",$payload);$l=self::paymentLabels($locale);
         $enc=static fn(string $v):string=>(string)iconv('UTF-8','Windows-1252//TRANSLIT//IGNORE',$v);
@@ -197,19 +197,21 @@ final class SwissPaymentQr
         $measure=static function(array $fields,float $w,int $size)use($wrap):array{
             $out=[];$height=0;
             foreach($fields as [$label,$value]){
-                $heading=$wrap($label,$w,8,true);$body=$value===''?[]:$wrap($value,$w,$size,false);
-                $h=count($heading)*3.5+($body?count($body)*3.6:13)+2;
+                $heading=$wrap($label,$w,9,true);$body=$value===''?[]:$wrap($value,$w,$size,false);
+                $h=count($heading)*3.5+($body?count($body)*3.8:13)+1.5;
                 $out[]=[$heading,$body,$h];$height+=$h;
             }
             return [$out,$height];
         };
-        [$lf,$lh]=$measure($left,$leftWidth-8,9);
-        [$rf,$rh]=$measure($right,$rightWidth,9);
+        [$lf,$lh]=$measure($left,$leftWidth-8,10);
+        [$rf,$rh]=$measure($right,$rightWidth,10);
         // Heading + QR + currency row + acceptance point. Long addresses grow
         // the section instead of overlaying the QR or the amount.
-        $moneyY=max(68,13+$lh,4+$rh);
-        $height=$moneyY+17;
-        if($pdf->GetY()+8+$height>$pdf->GetPageHeight()-13.4056)$pdf->AddPage();
+        $moneyY=max(65,12+$lh,4+$rh);
+        $height=$moneyY+14;
+        $required=7+1+$height+2;
+        if($measureOnly)return $required;
+        if($pdf->GetY()+$required>$pdf->GetPageHeight()-13.4056)$pdf->AddPage();
         $pdf->SetX($x);$pdf->SetTextColor(18,37,54);$pdf->SetFont('Arial','B',12);
         $pdf->Cell($width,7,$enc(AppLocale::text('Payment Details',$locale)),0,1);
         $top=$pdf->GetY()+1;
@@ -220,11 +222,11 @@ final class SwissPaymentQr
         };
         $fields=static function(array $data,float $xx,float $yy,float $w)use($pdf):void{
             foreach($data as [$head,$body,$h]){
-                $start=$yy;$pdf->SetFont('Arial','B',8);
+                $start=$yy;$pdf->SetFont('Arial','B',9);
                 foreach($head as $v){$pdf->SetXY($xx,$yy);$pdf->Cell($w,3.5,$v);$yy+=3.5;}
                 if($body){
-                    $pdf->SetFont('Arial','',9);
-                    foreach($body as $v){$pdf->SetXY($xx,$yy);$pdf->Cell($w,3.6,$v);$yy+=3.6;}
+                    $pdf->SetFont('Arial','',10);
+                    foreach($body as $v){$pdf->SetXY($xx,$yy);$pdf->Cell($w,3.8,$v);$yy+=3.8;}
                 }else{
                     $pdf->SetLineWidth(.2);
                     foreach([[0,0,1,1],[$w-2,0,-1,1],[0,12,1,-1],[$w-2,12,-1,-1]] as [$a,$b,$dx,$dy]){
@@ -235,20 +237,21 @@ final class SwissPaymentQr
                 $yy=$start+$h;
             }
         };
-        $line($x+4,$top+4,$leftWidth-8,$l[0],11,true);
-        $line($x+$leftWidth+4,$top+4,$middleWidth-8,$l[1],11,true);
-        self::draw($pdf,$payload,$x+$leftWidth+6.5,$top+16);
+        $line($x+4,$top+4,$leftWidth-8,$l[0],12,true);
+        $line($x+$leftWidth+4,$top+4,$middleWidth-8,$l[1],12,true);
+        self::draw($pdf,$payload,$x+$leftWidth+6.5,$top+13);
         $fields($lf,$x+4,$top+12,$leftWidth-8);
         $fields($rf,$x+$leftWidth+$middleWidth+4,$top+4,$rightWidth);
         $amount=number_format((float)$r[18],2,'.',' ');
         foreach([$x+4,$x+$leftWidth+4] as $xx){
-            $line($xx,$top+$moneyY,18,$l[6],8,true);$line($xx+18,$top+$moneyY,29,$l[7],8,true);
+            $line($xx,$top+$moneyY,18,$l[6],9,true);$line($xx+18,$top+$moneyY,29,$l[7],9,true);
             $line($xx,$top+$moneyY+4,18,$r[19],10);$line($xx+18,$top+$moneyY+4,29,$amount,10);
         }
         $pdf->SetXY($x+4,$top+$height-5);$pdf->SetFont('Arial','B',7);
         $pdf->Cell($leftWidth-8,3,$enc($l[8]),0,0,'R');
-        $pdf->SetXY($x,$top+$height+3);
+        $pdf->SetXY($x,$top+$height+2);
         $pdf->SetTextColor(18,37,54);$pdf->SetDrawColor(228,234,240);
+        return $required;
     }
 
     /** Full-size 210 x 105 mm slip at the lower edge of the current page

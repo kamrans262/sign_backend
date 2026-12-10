@@ -149,9 +149,9 @@ final class InvoiceDocumentService
 
         $pdf->SetTextColor(...$ink);
         $pdf->SetXY($cardInset,$compact?30:40);
-        $pdf->SetFont('Arial','B',10);
+        $pdf->SetFont('Arial','B',11);
         $pdf->MultiCell(88,$compact?4.5:6,self::label($s['company_name']));
-        $pdf->SetFont('Arial','',9);
+        $pdf->SetFont('Arial','',11);
         $pdf->SetTextColor(...$grey);
         if($s['company_address']) {
             $pdf->SetX($cardInset);
@@ -191,14 +191,15 @@ final class InvoiceDocumentService
             [$t('Due date'),$date($s['due_date'])],
         ] as [$label,$value]) {
             $pdf->SetXY($dateGroupLeft,$metaY);
-            $pdf->SetFont('Arial','B',10);
+            $pdf->SetFont('Arial','B',11);
             $pdf->SetTextColor(...$ink);
-            $pdf->Cell(30,$compact?4.5:6,$label,0,0,'R');
-            $pdf->Cell(2.1167,$compact?4.5:6,'',0,0);
-            $pdf->SetFont('Arial','',10);
+            $pdf->MultiCell(30,$compact?4.5:6,$label,0,'R');
+            $labelEnd=$pdf->GetY();
+            $pdf->SetXY($dateGroupLeft+32.1167,$metaY);
+            $pdf->SetFont('Arial','',11);
             $pdf->SetTextColor(...$grey);
             $pdf->MultiCell(35.8833,$compact?4.5:6,$value,0,'R');
-            $metaY=$pdf->GetY()+($compact?1:2.822);
+            $metaY=max($labelEnd,$pdf->GetY())+($compact?1:2.822);
         }
         $headerBottom=max($billEnd,$metaY)+($compact?2:8.4667);
         $pdf->SetDrawColor(228,234,240);
@@ -226,40 +227,15 @@ final class InvoiceDocumentService
             $pdf->SetTextColor(...$ink);
             $pdf->SetFont('Arial','',10);
             $description=self::label((string)$item['description'],1000);
-            // FPDF Cell() does not wrap text. Measure each word to keep
-            // every description inside its quotation-style Description column.
-            $lines=[''];
-            foreach(preg_split('/\s+/u',$description)?:[] as $word) {
-                if($word==='')continue;
-                $last=count($lines)-1;
-                $candidate=$lines[$last]===''?$word:$lines[$last].' '.$word;
-                if($pdf->GetStringWidth($candidate)<=$tableWidths[0]-4){
-                    $lines[$last]=$candidate;
-                }elseif($lines[$last]===''){
-                    // A single long unbroken token must still fit its cell.
-                    $chunk='';
-                    foreach(str_split($word) as $char){
-                        if($chunk!=='' && $pdf->GetStringWidth($chunk.$char)>$tableWidths[0]-4){
-                            $lines[$last]=$chunk;
-                            $lines[]='';
-                            $last=count($lines)-1;
-                            $chunk='';
-                        }
-                        $chunk.=$char;
-                    }
-                    $lines[$last]=$chunk;
-                }else{
-                    $lines[]=$word;
-                }
-            }
-            $height=max($compact?7:9,count($lines)*5+($compact?2:4));
+            $lines=$pdf->wrappedLines($description,$tableWidths[0]-2);
+            $height=max($compact?6.5:9,count($lines)*4.5+($compact?2:4));
             if($pdf->GetY()+$height>270){$pdf->AddPage();$tableHeader();}
             $pdf->SetX($pageInset);
             $x=$pdf->GetX();$y=$pdf->GetY();
             $pdf->Cell($tableWidths[0],$height,'','B');
             $pdf->SetXY($x+2,$y+($compact?1:2));
             foreach($lines as $line){
-                $pdf->Cell($tableWidths[0]-4,5,$line,0,2,'L');
+                $pdf->Cell($tableWidths[0]-4,4.5,$line,0,2,'L');
             }
             $pdf->SetXY($x+$tableWidths[0],$y);
             $pdf->Cell($tableWidths[1],$height,(string)$item['quantity'],'B',0,'R');
@@ -267,7 +243,7 @@ final class InvoiceDocumentService
             $pdf->Cell($tableWidths[3],$height,self::money((int)$item['total_minor']),'B',1,'R');
         }
 
-        if($pdf->GetY()>220)$pdf->AddPage();
+        if($pdf->GetY()>267)$pdf->AddPage();
         $pdf->Ln($compact?2:9);
         $lines=[
             'Subtotal'=>self::money($s['subtotal_minor']),
@@ -279,32 +255,30 @@ final class InvoiceDocumentService
         ];
         foreach($lines as $name=>$value) {
             $isTotal=in_array($name,['Total','Amount Due'],true);
-            $rowHeight=$compact?5.2:9;
-            if($pdf->GetY()+$rowHeight>275)$pdf->AddPage();
+            $displayName=str_starts_with($name,'VAT (')?$t('VAT').substr($name,3):$t($name);
+            $fontSize=$isTotal?12:10;
+            $pdf->SetFont('Arial',$isTotal?'B':'',$fontSize);
+            $labels=$pdf->wrappedLines($displayName,43);
+            $rowHeight=max($compact?5.2:9,count($labels)*4.4+1);
+            if($pdf->GetY()+$rowHeight>283)$pdf->AddPage();
             $y=$pdf->GetY();
             if($isTotal){
                 $pdf->SetFillColor(...$blue);
                 $pdf->Rect($innerRight-77.0833,$y,80.0833,$rowHeight,'F');
             }
-            $pdf->SetXY($innerRight-74.0833,$y);
             $pdf->SetTextColor(...($isTotal?[255,255,255]:$grey));
-            $displayName=str_starts_with($name,'VAT (') ? $t('VAT').substr($name,3) : $t($name);
-            // Fit translated labels within the existing row width.
-            $fontSize=$isTotal?12:10;
-            $pdf->SetFont('Arial',$isTotal?'B':'',$fontSize);
-            while($pdf->GetStringWidth($displayName)>43 && $fontSize>7){
-                --$fontSize;
-                $pdf->SetFont('Arial',$isTotal?'B':'',$fontSize);
+            foreach($labels as $i=>$label){
+                $pdf->SetXY($innerRight-74.0833,$y+($rowHeight-count($labels)*4.4)/2+$i*4.4);
+                $pdf->Cell(43,4.4,$label,0,0,'R');
             }
-            $pdf->Cell(43,$rowHeight,$displayName,0,0,'R');
+            $pdf->SetXY($innerRight-31.0833,$y);
             $pdf->SetTextColor(...($isTotal?[255,255,255]:$ink));
-            $pdf->SetFont('Arial',$isTotal?'B':'',$isTotal?12:10);
             $pdf->Cell(31.0833,$rowHeight,$value,0,1,'R');
         }
 
         // Reserve signature ink and date above the payment strip, keeping
         // the original issue immutable and signing only a derivative.
-        if($pdf->GetY()+24>275)$pdf->AddPage();
+        if($pdf->GetY()+24>283)$pdf->AddPage();
         $x=$pageInset;$w=48.6833;$dateX=$cardRight-$w;
         $y=max(28,$pdf->GetY()+19);
         $pdf->SetDrawColor(138,154,168);$pdf->SetLineWidth(.4);
@@ -318,13 +292,23 @@ final class InvoiceDocumentService
         // Photos follow the signature, in three columns as on the customer page.
         $photos=$s['photos']??[];
         if($photos!==[]){
-            $pdf->Ln(8);
+            $pdf->Ln($compact?3:8);
             if($pdf->GetY()>235)$pdf->AddPage();
             $pdf->SetX($cardInset);
             $pdf->SetTextColor(...$ink);
             $pdf->SetFont('Arial','B',12);
             $pdf->Cell($cardWidth-14.1111,7,$t('Attached Photos'),0,1);
             $gap=2.82; $width=($cardWidth-14.1111-2*$gap)/3; $height=33.51;
+            if($compact){
+                $savedY=$pdf->GetY();
+                $paymentHeight=\App\Support\SwissPaymentQr::appendInlinePaymentDetails($pdf,$paymentQr,$lang,$pageInset,$cardWidth,true);
+                $pdf->SetY($savedY);
+                $rows=(int)ceil(count($photos)/3);
+                $room=(283.59-$savedY-$paymentHeight-5)/$rows-$gap;
+                // Adjust only image height, never text or the payment QR.
+                if($room>=22)$height=min($height,$room);
+                else $height=22;
+            }
             foreach(array_chunk($photos,3) as $row){
                 if($pdf->GetY()+$height>270)$pdf->AddPage();
                 $y=$pdf->GetY();
@@ -354,8 +338,8 @@ final class InvoiceDocumentService
             $pdf->SetX($pageInset);$pdf->SetFont('Arial','B',12);
             $pdf->Cell(172,7,$t('Notes'),0,1);
             $pdf->SetTextColor(...$grey);
-            $pdf->SetFont('Arial','',10);
-            $pdf->MultiCell(172,6,self::label($s['notes'],max(650,mb_strlen($s['notes']))));
+            $pdf->SetFont('Arial','',11);
+            $pdf->MultiCell(172,5,self::label($s['notes'],max(650,mb_strlen($s['notes']))));
             $pdf->Ln($compact?2:8);
         }
         if($paymentQr!==null)\App\Support\SwissPaymentQr::appendInlinePaymentDetails($pdf,$paymentQr,$lang,$pageInset,$cardWidth);
@@ -364,7 +348,7 @@ final class InvoiceDocumentService
             $pdf->SetX($pageInset);$pdf->SetFont('Arial','B',12);
             $pdf->Cell($cardWidth,7,$t('General Terms & Conditions'),0,1);
             $pdf->SetTextColor(...$grey);
-            $pdf->SetFont('Arial','',12);
+            $pdf->SetFont('Arial','',11);
             $terms=trim((string)$s['terms'])===''?\App\Support\AppLocale::text('No terms and conditions have been provided.',$lang):(string)$s['terms'];
             $pdf->MultiCell($cardWidth,5,self::label($terms,max(650,mb_strlen($terms))));
         }
