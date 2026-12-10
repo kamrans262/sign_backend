@@ -32,9 +32,12 @@ final class CompanyQrBilling
         if($valid)foreach(str_split(substr($iban,4).substr($iban,0,4)) as $c)foreach(str_split(ctype_alpha($c)?(string)(ord($c)-55):$c) as $d)$mod=($mod*10+(int)$d)%97;
         if(!$valid || $mod!==1)throw ValidationException::withMessages(['qr_billing.iban'=>'Enter a valid Swiss or Liechtenstein IBAN.']);
         $iid=(int)substr($iban,4,5);
-        if($iid>=30000 && $iid<=31999)throw ValidationException::withMessages(['qr_billing.iban'=>'QR-IBAN requires a bank-approved QR reference configuration. Use a standard IBAN for now.']);
+        // QR-IBAN references are assigned to the saved document, never to a settings record.
         foreach(['accountHolder','street','postalCode','city','country'] as $key)if($out[$key]==='')throw ValidationException::withMessages(['qr_billing.'.$key=>'This field is required.']);
         if(!in_array($out['country'],['CH','LI'],true))throw ValidationException::withMessages(['qr_billing.country'=>'Choose CH or LI.']);
+        foreach(['accountHolder'=>70,'street'=>70,'buildingNumber'=>16,'postalCode'=>16,'city'=>35] as $key=>$max){
+            if(mb_strlen($out[$key])>$max)throw ValidationException::withMessages(['qr_billing.'.$key=>'Field is too long.']);
+        }
         return $out;
     }
     public static function payment(?array $settings): ?array

@@ -242,10 +242,11 @@ class ServiceQuoteController extends Controller
             (int)$data['vat_basis_points'], (int)$data['deposit_basis_points'], $fixedDeposit));
         return DB::transaction(function () use ($request,$quote,$data,$items,$company,$expectedRevision): ServiceQuote {
             $settings=\App\Support\CompanyQrBilling::read((int)$company->id);
-            if($settings!==null){
-                // Centralized settings are authoritative for draft payment instructions.
-                // Approved/sent revisions and their frozen PDFs never change.
+            if($quote===null){
                 $data['payment_details']=\App\Support\CompanyQrBilling::payment($settings);
+            }else{
+                // Do not replace any historical payment account with live settings.
+                unset($data['payment_details']);
             }
             if ($quote === null) {
                 $number = app(\App\Services\CompanyDocumentNumberService::class)
@@ -256,6 +257,7 @@ class ServiceQuoteController extends Controller
                     'reference_number'=>$number,
                     'status'=>'draft','revision'=>1,
                 ]));
+                $quote->update(['payment_details'=>\App\Support\SwissPaymentQr::withReference($quote->payment_details,'quote',(int)$quote->id)]);
                 app(\App\Services\M23BillingService::class)->recordCreate(
                     (int)$company->id,'quote',(int)$quote->id,$request->user()->id);
             } else {

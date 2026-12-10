@@ -479,11 +479,9 @@ final class InvoiceService
             ];
             if($id===null){
                 $qrSettings=\App\Support\CompanyQrBilling::read((int)$company->id);
-                if($qrSettings!==null){
-                    $payment=\App\Support\CompanyQrBilling::payment($qrSettings);
-                    $value['iban']=$payment['iban']??null;
-                    $value['payment_details']=$payment===null?null:json_encode($payment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
-                }
+                $payment=\App\Support\CompanyQrBilling::payment($qrSettings);
+                $value['iban']=$payment['iban']??null;
+                $value['payment_details']=$payment===null?null:json_encode($payment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
                 $invoiceNumber=app(CompanyDocumentNumberService::class)
                     ->next((int)$company->id,'invoice');
                 $created=DB::table('service_invoices')->insertGetId(array_merge($value,[
@@ -497,6 +495,10 @@ final class InvoiceService
                     'revision'=>1,'request_key'=>$key,'request_fingerprint'=>$fp,
                     'created_at'=>now(),'created_by'=>$actor,
                 ]));
+                if($payment!==null){
+                    $payment=\App\Support\SwissPaymentQr::withReference($payment,'invoice',(int)$created);
+                    DB::table('service_invoices')->where('id',$created)->update(['payment_details'=>json_encode($payment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
+                }
                 app(M23BillingService::class)->recordCreate(
                     (int)$company->id,'invoice',$created,$actor);
             }else{

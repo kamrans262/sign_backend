@@ -73,23 +73,7 @@
         <div class="signature-field"><div class="signature-line"></div><div class="signature-caption">{{ \App\Support\PublicPageText::tr('Date') }}</div></div>
       </div>
     </section>
-    <section class="payment-card" aria-label="Payment Details">
-      <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Payment Details') }}</h2>
-      <p class="payment-status">{{ \App\Support\PublicPageText::tr('Payment QR unavailable') }}</p>
-      <p class="payment-hint">{{ \App\Support\PublicPageText::tr('A valid Swiss payment account, payee address and payable amount are needed to display a payment QR.') }}</p>
-      @if(!empty($quote->payment_details))
-      <div class="payment-fields">
-        @if(!empty($quote->payment_details['iban']))
-        <div class="payment-field"><span>{{ \App\Support\PublicPageText::tr('Account / payable to') }}</span><span>{{ $quote->payment_details['iban'] }}</span></div>
-        @endif
-        @if(!empty($quote->payment_details['accountHolder']))
-        <div class="payment-field"><span>{{ \App\Support\PublicPageText::tr('Company Name') }}</span><span>{{ $quote->payment_details['accountHolder'] }}</span></div>
-        @endif
-        <div class="payment-field"><span>{{ \App\Support\PublicPageText::tr('Payable amount') }}</span><span>{{ $quote->currency }} {{ number_format($quote->total_minor/100,2) }}</span></div>
-        <div class="payment-field"><span>{{ \App\Support\PublicPageText::tr('Currency') }}</span><span>{{ $quote->currency }}</span></div>
-      </div>
-      @endif
-    </section>
+    @include('public.payment-qr',['payment'=>$quote->payment_details,'paymentMinor'=>$quote->deposit_minor,'paymentCurrency'=>$quote->currency,'paymentNumber'=>$quote->custom_quote_number?:$quote->reference_number])
     <section class="terms-section" id="quote-general-terms">
       <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
       <p>{{ trim((string) $quote->terms) === '' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $quote->terms }}</p>

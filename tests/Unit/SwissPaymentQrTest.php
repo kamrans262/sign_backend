@@ -18,5 +18,22 @@ final class SwissPaymentQrTest extends TestCase
         $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();SwissPaymentQr::draw($pdf,$payload,20,20);
         $this->assertStringStartsWith('%PDF-',$pdf->Output('S'));
         $this->assertNull(SwissPaymentQr::payload($p,'CHF',0,'INV-001'));
+        $this->assertStringStartsWith('data:image/svg+xml;base64,',SwissPaymentQr::svgDataUrl($payload));
+    }
+
+    public function test_qr_iban_requires_valid_unique_reference_and_chf(): void
+    {
+        $p=['iban'=>'CH4431999123000889012','accountHolder'=>'Example Company','street'=>'Example Street','buildingNumber'=>'1','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];
+        $p=SwissPaymentQr::withReference($p,'invoice',123);
+        $payload=SwissPaymentQr::payload($p,'CHF',12345,'INV-123');
+        $this->assertNotNull($payload);
+        $rows=explode("\n",$payload);
+        $this->assertSame('QRR',$rows[27]);
+        $this->assertSame($p['paymentReference'],$rows[28]);
+        $this->assertMatchesRegularExpression('/^[0-9]{27}$/',$rows[28]);
+        $this->assertNotSame(SwissPaymentQr::reference('quote',123),$rows[28]);
+        $this->assertNull(SwissPaymentQr::payload($p,'EUR',12345,'INV-123'));
+        $p['paymentReference']='123';
+        $this->assertNull(SwissPaymentQr::payload($p,'CHF',12345,'INV-123'));
     }
 }

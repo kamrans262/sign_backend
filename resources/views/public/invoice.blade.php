@@ -117,15 +117,7 @@
       <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr($details['customer_signed_at'] ? 'Download Signed PDF' : 'View official PDF') }}</a>
     </div>
   </section>
-  @if(trim((string)($details['iban']??''))!=='')
-  <section class="payment-card" aria-label="{{ \App\Support\PublicPageText::tr('Payment Details') }}">
-    <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Payment Details') }}</h2>
-    <div class="payment-fields">
-      <div class="payment-field"><span>{{ \App\Support\PublicPageText::tr('Account / payable to') }}</span><span>{{ $details['iban'] }}</span></div>
-      <div class="payment-field"><span>{{ \App\Support\PublicPageText::tr('Payable amount') }}</span><span>{{ $money($details['amount_due_at_issue_minor']) }}</span></div>
-    </div>
-  </section>
-  @endif
+  @include('public.payment-qr',['payment'=>$details['payment_details']??null,'paymentMinor'=>$details['amount_due_at_issue_minor'],'paymentCurrency'=>$details['currency'],'paymentNumber'=>$details['number']])
   @if(!empty($details['notes']))
   <section class="terms-section"><h2>{{ \App\Support\PublicPageText::tr('Notes') }}</h2><p>{{ $details['notes'] }}</p></section>
   @endif

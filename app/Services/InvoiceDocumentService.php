@@ -343,7 +343,7 @@ final class InvoiceDocumentService
             $pdf->Cell(100,6,$t('Scan to Pay'),0,1);
             $pdf->SetFont('Arial','',10);
             foreach([$p['iban'],$p['accountHolder'],trim($p['street'].' '.$p['buildingNumber']),trim($p['postalCode'].' '.$p['city'].' '.$p['country']),
-                $s['currency'].' '.self::money((int)$s['amount_due_at_issue_minor']),$t('Reference:').' '.$s['number']] as $line){
+                $s['currency'].' '.self::money((int)$s['amount_due_at_issue_minor']),$t('Reference:').' '.(($p['paymentReference']??'')?:$s['number'])] as $line){
                 $pdf->SetX($cardInset+63);
                 $pdf->MultiCell($cardWidth-77.1111,5,self::label($line));
             }
@@ -556,6 +556,7 @@ final class InvoiceDocumentService
             'total_minor','deposit_paid_minor','received_minor','amount_due_at_issue_minor',
             'terms','notes','job','job_reference',
         ]));
+        $details['payment_details']=$s['payment_details']??null;
         $details['terms']=$s['terms']??'';
         $details['source_sha256']=$issue->pdf_sha256;
         $details['customer_signed_at']=$signed?->signed_at;
