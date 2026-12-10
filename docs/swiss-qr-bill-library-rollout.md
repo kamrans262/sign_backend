@@ -1,0 +1,3 @@
+# Swiss QR-bill library integration
+
+Pinned dependency: sprain/swiss-qr-bill 5.5.1. Install the committed lockfile using Composer on PHP 8.4 with bcmath, dom, gd and mbstring. The library handles Swiss payload validation, QR images and the fixed-size payment part. Existing signed PDFs are unchanged; Raast still uses its separate implementation. The payment slip must remain at the bottom of the last invoice page; longer content may require a new page. SIX validation remains a separate acceptance step: upload synthetic samples via the authenticated validation portal and compare layout with the SIX style-guide grid. Internal decoding is not official certification.

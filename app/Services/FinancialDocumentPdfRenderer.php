@@ -208,16 +208,6 @@ final class FinancialDocumentPdfRenderer
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::heading($pdf,$t('Attached Photos'),$pageInset,$cardWidth);
             $gap=2.82; $width=($cardWidth-14.1111-2*$gap)/3; $height=33.51;
-            if($paymentQr!==null){
-                $savedY=$pdf->GetY();
-                $paymentHeight=\App\Support\SwissPaymentQr::appendInlinePaymentDetails($pdf,$paymentQr,$lang,$pageInset,$cardWidth,true);
-                $pdf->SetY($savedY);
-                $rows=(int)ceil(count($photos)/3);
-                $room=(283.59-$savedY-$paymentHeight-5)/$rows-$gap;
-                // Adjust only image height, never text or the payment QR.
-                if($room>=22)$height=min($height,$room);
-                else $height=22;
-            }
             foreach(array_chunk($photos,3) as $row){
                 if($pdf->GetY()+$height>270)$pdf->AddPage();
                 $y=$pdf->GetY();
@@ -240,8 +230,7 @@ final class FinancialDocumentPdfRenderer
         }
         $pdf->Ln($compact?2:7.0556);
 
-        // Same customer-facing order: notes, payment details, terms. The
-        // bank-format detachable slip remains available separately.
+        // Invoice notes and terms remain above the official detachable payment part.
         if($s['notes']) {
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::heading($pdf,$t('Notes'),$pageInset,$cardWidth);
@@ -250,7 +239,6 @@ final class FinancialDocumentPdfRenderer
             $pdf->MultiCell($cardWidth,5,self::label($s['notes'],max(650,mb_strlen($s['notes']))));
             $pdf->Ln($compact?2:8);
         }
-        if($paymentQr!==null)\App\Support\SwissPaymentQr::appendInlinePaymentDetails($pdf,$paymentQr,$lang,$pageInset,$cardWidth);
         if($raast!==null){
             $fields=\App\Support\PakistanPaymentQr::fields($raast);
             if($pdf->GetY()+85>283)$pdf->AddPage();
@@ -274,6 +262,9 @@ final class FinancialDocumentPdfRenderer
             $pdf->MultiCell($cardWidth,5,self::label($terms,max(650,mb_strlen($terms))));
         }
 
+        // Official full-width 210 x 105 mm payment part must be the last
+        // content on the final invoice page. Terms stay above the cut line.
+        if($paymentQr!==null)\App\Support\SwissPaymentQr::appendPaymentPart($pdf,$paymentQr,$lang,true);
         $bytes=$pdf->Output('S');
         abort_unless(is_string($bytes)&&str_starts_with($bytes,'%PDF-')
             &&str_contains(substr($bytes,-4096),'%%EOF'),503,

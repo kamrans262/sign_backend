@@ -120,7 +120,8 @@ final class SwissPaymentQr
             ...$debtor,
             $qrr?'QRR':($reference!==''?'SCOR':'NON'),$reference,$message,'EPD',
         ]);
-        return strlen($payload)<=997?$payload:null;
+        if(strlen($payload)>997)return null;
+        return SixSwissQrBill::payload($payload);
     }
     public static function matrix(string $payload): array
     {
@@ -143,7 +144,7 @@ final class SwissPaymentQr
     public static function paymentPdfResponse(?string $payload): \Illuminate\Http\Response
     {
         abort_if($payload===null,404,'No payment is requested.');
-        $pdf=new \FPDF('P','mm','A4');
+        $pdf=new \App\Services\SwissQrPdfCanvas('P','mm','A4');
         self::appendPaymentPart($pdf,$payload,AppLocale::current());
         return response($pdf->Output('S'),200,[
             'Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="Swiss-QR-Bill.pdf"',
@@ -153,13 +154,7 @@ final class SwissPaymentQr
     /** Safe, local image: no banking data sent to third-party QR services. */
     public static function svgDataUrl(string $payload): string
     {
-        $matrix=self::matrix($payload);$n=count($matrix);$path='';
-        foreach($matrix as $y=>$row)foreach($row as $x=>$dark)if($dark)$path.='M'.$x.' '.$y.'h1v1h-1z';
-        $scale=$n/46;$cx=$n/2;$quiet=max(4,5*$scale);
-        $svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="'.(-$quiet).' '.(-$quiet).' '.($n+2*$quiet).' '.($n+2*$quiet).'"><rect x="'.(-$quiet).'" y="'.(-$quiet).'" width="'.($n+2*$quiet).'" height="'.($n+2*$quiet).'" fill="white"/><path d="'.$path.'"/>';
-        $svg.='<rect x="'.($cx-3.5*$scale).'" y="'.($cx-3.5*$scale).'" width="'.(7*$scale).'" height="'.(7*$scale).'" fill="white"/><rect x="'.($cx-3*$scale).'" y="'.($cx-3*$scale).'" width="'.(6*$scale).'" height="'.(6*$scale).'"/>';
-        $svg.='<rect x="'.($cx-.7*$scale).'" y="'.($cx-2.1*$scale).'" width="'.(1.4*$scale).'" height="'.(4.2*$scale).'" fill="white"/><rect x="'.($cx-2.1*$scale).'" y="'.($cx-.7*$scale).'" width="'.(4.2*$scale).'" height="'.(1.4*$scale).'" fill="white"/></svg>';
-        return 'data:image/svg+xml;base64,'.base64_encode($svg);
+        return SixSwissQrBill::svg($payload);
     }
 
     /** 46 mm vector QR with four-module (at least 5 mm here) quiet space and Swiss cross. */
@@ -295,59 +290,14 @@ final class SwissPaymentQr
      * Standalone downloads still get their own A4 page. */
     public static function appendPaymentPart(\FPDF $pdf,string $payload,string $locale,bool $integrate=false): void
     {
-        $rows=explode("\n",$payload);
-        $labels=self::paymentLabels($locale);
-        if(!$integrate || $pdf->PageNo()===0 || $pdf->GetY()>182) $pdf->AddPage('P','A4');
-        $pdf->SetAutoPageBreak(false);
+        if(!$pdf instanceof \setasign\Fpdi\Fpdi)throw new \InvalidArgumentException('Swiss QR output requires FPDI.');
+        // Keep the 105 mm payment strip at the foot of A4, with its own
+        // prescribed typography. Do not draw invoice content across the cut line.
+        if($pdf->PageNo()===0 || ($integrate && $pdf->GetY()>182) || (!$integrate && $pdf->GetY()>15))$pdf->AddPage('P','A4');
         if($integrate){
-            $pdf->SetFont('Arial','B',10);$pdf->SetTextColor(18,37,54);
-            $pdf->SetXY(13.4056,182);$pdf->Cell(183,4.5,(string)iconv('UTF-8','Windows-1252//TRANSLIT',AppLocale::text('Payment Details',$locale)));
+            \App\Services\FinancialDocumentPdfStyle::heading($pdf,(string)iconv('UTF-8','Windows-1252//TRANSLIT',AppLocale::text('Payment Details',$locale)));
         }
-        $pdf->SetTextColor(0,0,0);$pdf->SetDrawColor(0,0,0);$pdf->SetLineWidth(.2);
-        $top=192.0;
-        $encode=static fn(string $v): string => (string)iconv('UTF-8','Windows-1252//TRANSLIT//IGNORE',$v);
-        $line=static function(float $x,float $y,float $w,string $v,int $size,bool $bold=false)use($pdf,$encode):void{
-            $pdf->SetFont('Arial',$bold?'B':'',$size);$pdf->SetXY($x,$y);$pdf->Cell($w,3.8,$encode($v));
-        };
-        $field=static function(float $x,float $y,float $w,string $label,string $value,int $size)use($pdf,$encode):float{
-            $pdf->SetFont('Arial','B',max(6,$size-2));$pdf->SetXY($x,$y);$pdf->MultiCell($w,3.1,$encode($label));
-            $pdf->SetFont('Arial','',$size);$pdf->SetX($x);$pdf->MultiCell($w,max(2.6,$size*.35),$encode($value));
-            return $pdf->GetY()+1.0;
-        };
-        $corners=static function(float $x,float $y,float $w,float $h)use($pdf):void{
-            $pdf->SetLineWidth(.265);
-            foreach([[0,0,1,1],[$w,0,-1,1],[0,$h,1,-1],[$w,$h,-1,-1]] as [$a,$b,$dx,$dy]){
-                $pdf->Line($x+$a,$y+$b,$x+$a+3*$dx,$y+$b);
-                $pdf->Line($x+$a,$y+$b,$x+$a,$y+$b+3*$dy);
-            }
-        };
-        $account=implode(' ',str_split($rows[3],4))."\n".$rows[5]."\n".trim($rows[6].' '.$rows[7])."\n".$rows[8].' '.$rows[9].($rows[10]==='CH'?'':', '.$rows[10]);
-        $ref=self::displayReference($rows[27],$rows[28]);
-        $amount=number_format((float)$rows[18],2,'.',' ');
-        $payer=$rows[20]==='S'?$rows[21]."\n".trim($rows[22].' '.$rows[23])."\n".$rows[24].' '.$rows[25].($rows[26]==='CH'?'':', '.$rows[26]):'';
-        $payerLabel=['en'=>'Payable by','fr'=>'Payable par','de'=>'Zahlbar durch','it'=>'Pagabile da'][$locale]??'Payable by';
-        $pdf->Line(0,$top,210,$top);$pdf->Line(62,$top,62,297);
-        $line(5,$top-5,52,$labels[9],6);
-        $line(67,$top-5,138,$labels[9],8);
-        $line(5,$top+5,52,$labels[0],11,true);$line(67,$top+5,51,$labels[1],11,true);
-        self::draw($pdf,$payload,67,$top+17);
-        // SIX allows omission of street/house number in the narrow receipt.
-        $receiptAccount=implode("\n",[implode(' ',str_split($rows[3],4)),$rows[5],$rows[8].' '.$rows[9].($rows[10]==='CH'?'':', '.$rows[10])]);
-        $receiptPayer=$payer===''?'':$rows[21]."\n".$rows[24].' '.$rows[25].($rows[26]==='CH'?'':', '.$rows[26]);
-        $y=$field(5,$top+13,52,$labels[2],$receiptAccount,7);
-        if($ref!=='')$y=$field(5,$y,52,$labels[3],$ref,7);
-        if($payer!=='')$field(5,$y,52,$payerLabel,$receiptPayer,7);
-        else {$line(5,$y,52,$labels[5],6,true);$corners(5,$y+4,52,20);}
-        $line(5,$top+68,20,$labels[6],6,true);$line(22,$top+68,35,$labels[7],6,true);
-        $line(5,$top+72,20,$rows[19],8);$line(22,$top+72,35,$amount,8);
-        $pdf->SetFont('Arial','B',6);$pdf->SetXY(5,$top+83);$pdf->Cell(52,4,$encode($labels[8]),0,0,'R');
-        $y=$field(118,$top+5,87,$labels[2],$account,10);
-        if($ref!=='')$y=$field(118,$y,87,$labels[3],$ref,10);
-        if($rows[29]!=='')$y=$field(118,$y,87,$labels[4],$rows[29],10);
-        if($payer!=='')$field(118,$y,87,$payerLabel,$payer,10);
-        else {$line(118,$y,87,$labels[5],8,true);$corners(118,$y+4,65,25);}
-        $line(67,$top+68,20,$labels[6],8,true);$line(85,$top+68,28,$labels[7],8,true);
-        $line(67,$top+72,20,$rows[19],10);$line(85,$top+72,28,$amount,10);
+        $pdf->SetFont('Helvetica','',10);
+        SixSwissQrBill::paymentPart($pdf,$payload,$locale);
     }
-
 }

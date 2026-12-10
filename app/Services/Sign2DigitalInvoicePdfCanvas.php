@@ -6,7 +6,7 @@ namespace App\Services;
  * PDF-only drawing primitive for the approved quotation's rounded 10pt cards.
  * FPDF has a rectangular border but no rounded rectangle method.
  */
-final class Sign2DigitalInvoicePdfCanvas extends \FPDF
+final class Sign2DigitalInvoicePdfCanvas extends SwissQrPdfCanvas
 {
     /** Measure already encoded core-font text without shrinking its font. */
     public function wrappedLines(string $text,float $width): array

@@ -15,7 +15,7 @@ final class SwissPaymentQrTest extends TestCase
         $this->assertSame('SPC',$rows[0]);$this->assertSame('CH9300762011623852957',$rows[3]);$this->assertSame('123.45',$rows[18]);$this->assertSame('CHF',$rows[19]);$this->assertSame('NON',$rows[27]);$this->assertSame('INV-001',$rows[29]);
         $matrix=SwissPaymentQr::matrix($payload);$this->assertGreaterThan(20,count($matrix));$this->assertCount(count($matrix),$matrix[0]);
         $this->assertTrue($matrix[0][0]);
-        $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();SwissPaymentQr::appendPaymentPart($pdf,$payload,'fr');
+        $pdf=new \App\Services\SwissQrPdfCanvas('P','mm','A4');$pdf->AddPage();SwissPaymentQr::appendPaymentPart($pdf,$payload,'fr');
         $bytes=$pdf->Output('S');
         $this->assertStringStartsWith('%PDF-',$bytes);
         if($dir=getenv('QR_TEST_OUTPUT_DIR')){
@@ -46,10 +46,10 @@ final class SwissPaymentQrTest extends TestCase
         $p=SwissPaymentQr::withDebtor($p,CompanyQrBilling::payerName('Jean Dupont',$client),'Rue de Lausanne 25, 1201 Genève, CH','');
         $payload=SwissPaymentQr::payload($p,'CHF',129720,'INV-009');
         $this->assertSame(['S','Kamran S.R.L','Rue de Lausanne','25','1201','Genève','CH'],array_slice(explode("\n",$payload),20,7));
-        $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();$pdf->SetY(150);
+        $pdf=new \App\Services\SwissQrPdfCanvas('P','mm','A4');$pdf->AddPage();$pdf->SetY(150);
         SwissPaymentQr::appendPaymentPart($pdf,$payload,'en',true);
         $this->assertSame(1,$pdf->PageNo());
-        $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();$pdf->SetY(200);
+        $pdf=new \App\Services\SwissQrPdfCanvas('P','mm','A4');$pdf->AddPage();$pdf->SetY(200);
         SwissPaymentQr::appendPaymentPart($pdf,$payload,'en',true);
         $this->assertSame(2,$pdf->PageNo());
     }

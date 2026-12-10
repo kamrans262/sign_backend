@@ -530,7 +530,7 @@ final class InvoiceDocumentService
                 \App\Support\SwissPaymentQr::withFrozenDebtor($snapshot['payment_details']??null,(string)$snapshot['client_name'],(string)$snapshot['billing_address']),
                 $snapshot['currency'],(int)$current['amount_due_minor'],$snapshot['number']);
             abort_if($payload===null,422,'No valid payable QR-bill is available.');
-            $pdf=new \FPDF('P','mm','A4');
+            $pdf=new SwissQrPdfCanvas('P','mm','A4');
             \App\Support\SwissPaymentQr::appendPaymentPart($pdf,$payload,\App\Support\AppLocale::normalize($snapshot['locale']??'en'));
             $bytes=$pdf->Output('S');
             $id=DB::table('service_invoice_deliveries')->insertGetId([
