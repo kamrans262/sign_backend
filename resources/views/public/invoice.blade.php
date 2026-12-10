@@ -129,15 +129,15 @@
     @if($errors->any())<p role="alert" style="color:#a11">{{ \App\Support\PublicPageText::tr('Please check the signature and acceptance before confirming.') }}</p>@endif
     @include('public.signing-form',['invoiceSigning'=>true])
   @endif
+  <section class="terms-section" id="invoice-terms">
+    <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
+    <p>{{ trim((string)$details['terms'])==='' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $details['terms'] }}</p>
+  </section>
   @if(!empty($details['customer_signed_at']))
   <div class="invoice-download-actions">
     <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current(),'download'=>1]) }}" download>{{ \App\Support\PublicPageText::tr('Download Invoice') }}</a>
   </div>
   @endif
-  <section class="terms-section" id="invoice-terms">
-    <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
-    <p>{{ trim((string)$details['terms'])==='' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $details['terms'] }}</p>
-  </section>
 </main>
 </body>
 </html>
