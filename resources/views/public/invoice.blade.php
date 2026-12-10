@@ -99,7 +99,7 @@
       <div class="signature-field">
         <div class="invoice-signature-value">
           @if($details['customer_signed_at'])
-            {{ $date(\Carbon\CarbonImmutable::parse($details['customer_signed_at'],'UTC')) }}
+            {{ \Carbon\CarbonImmutable::parse($details['customer_signed_at'],'UTC')->format('d/m/Y') }}
           @endif
         </div>
         <div class="signature-line"></div>

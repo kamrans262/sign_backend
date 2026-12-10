@@ -34,6 +34,12 @@ jobs:
           python -m pip install --disable-pip-version-check zxing-cpp==2.3.0 Pillow==11.3.0
           pdftoppm -r 300 -png /tmp/s2d-qr/backend-qr.pdf /tmp/s2d-qr/page
           python .github/scripts/verify_swiss_qr.py /tmp/s2d-qr backend
+          mkdir -p /tmp/s2d-qr/inline
+          cp /tmp/s2d-qr/invoice-inline.txt /tmp/s2d-qr/inline/backend-qr.txt
+          pdftoppm -r 300 -png /tmp/s2d-qr/invoice-inline.pdf /tmp/s2d-qr/inline/page
+          python .github/scripts/verify_swiss_qr.py /tmp/s2d-qr/inline backend
+          pdftotext /tmp/s2d-qr/invoice-inline.pdf /tmp/s2d-qr/inline/text.txt
+          python -c "from pathlib import Path; s=Path('/tmp/s2d-qr/inline/text.txt').read_text(); assert s.index('Customer Signature') < s.index('Payment Details') < s.index('General Terms & Conditions'), s"
       - name: Retain synthetic QR verification artifacts
         if: always()
         uses: actions/upload-artifact@v4

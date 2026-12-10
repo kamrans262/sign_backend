@@ -38,7 +38,7 @@ final class InvoiceDocumentService
 
     private static function money(int $minor): string
     {
-        return 'CHF '.number_format($minor/100,2,'.',"'");
+        return 'CHF '.number_format($minor/100,2,'.',',');
     }
 
     private function snapshot(object $invoice, Company $company): array
@@ -175,25 +175,29 @@ final class InvoiceDocumentService
             $pdf->SetX($cardInset);
             $pdf->MultiCell(85,$compact?4.5:5,self::label($s['billing_address'],400));
         }
+        foreach([$s['client_email']??'',$s['job']??''] as $value){
+            if(trim((string)$value)==='')continue;
+            $pdf->SetX($cardInset);
+            $pdf->MultiCell(85,$compact?4.5:5,self::label((string)$value,400));
+        }
         $billEnd=$pdf->GetY();
 
-        // Quotation date-group dimensions: 156pt total; 72pt label, 6pt gap.
-        // Preserve invoice-only due date and project values.
+        // Same date labels, date format and billed-party fields as the browser.
         $metaY=$billY;
-        $dateGroupLeft=$innerRight-55.0333;
+        $dateGroupLeft=$innerRight-68;
+        $date=static fn($value):string=>self::label(\Carbon\CarbonImmutable::parse($value)->locale($lang)->translatedFormat('j F Y'));
         foreach([
-            [$t('Date:'),(string)$s['invoice_date']],
-            [$t('Due Date:'),(string)$s['due_date']],
-            ...(!empty($s['job'])?[[$t('Project:'),self::label((string)$s['job'],90)]]:[]),
+            [$t('Invoice date'),$date($s['invoice_date'])],
+            [$t('Due date'),$date($s['due_date'])],
         ] as [$label,$value]) {
             $pdf->SetXY($dateGroupLeft,$metaY);
             $pdf->SetFont('Arial','B',10);
             $pdf->SetTextColor(...$ink);
-            $pdf->Cell(25.4,$compact?4.5:6,$label,0,0,'R');
+            $pdf->Cell(30,$compact?4.5:6,$label,0,0,'R');
             $pdf->Cell(2.1167,$compact?4.5:6,'',0,0);
             $pdf->SetFont('Arial','',10);
             $pdf->SetTextColor(...$grey);
-            $pdf->MultiCell(27.5166,$compact?4.5:6,$value,0,'R');
+            $pdf->MultiCell(35.8833,$compact?4.5:6,$value,0,'R');
             $metaY=$pdf->GetY()+($compact?1:2.822);
         }
         $headerBottom=max($billEnd,$metaY)+($compact?2:8.4667);

@@ -307,8 +307,8 @@ final class SwissPaymentQr
         if($rows[29]!=='')$y=$field(118,$y,87,$labels[4],$rows[29],10);
         if($payer!=='')$field(118,$y,87,$payerLabel,$payer,10);
         else {$line(118,$y,87,$labels[5],8,true);$corners(118,$y+4,65,25);}
-        $line(67,$top+68,20,$labels[6],8,true);$line(80,$top+68,33,$labels[7],8,true);
-        $line(67,$top+72,20,$rows[19],10);$line(80,$top+72,33,$amount,10);
+        $line(67,$top+68,20,$labels[6],8,true);$line(85,$top+68,28,$labels[7],8,true);
+        $line(67,$top+72,20,$rows[19],10);$line(85,$top+72,28,$amount,10);
     }
 
 }
