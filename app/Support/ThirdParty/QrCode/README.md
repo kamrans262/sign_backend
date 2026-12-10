@@ -1,0 +1,1 @@
+Vendored upstream PHP QR encoder: https://github.com/kazuhikoarase/qrcode-generator/tree/83b7e8fe3fddd3b0368dbafd6ce56995bd25e3c8/php . MIT license. Original source retained (closing PHP tag omitted); used exclusively for QR matrix generation without network calls or GD.

@@ -95,6 +95,7 @@ final class InvoiceService
             'billing_address'=>$row->billing_address??'',
             'invoice_date'=>$row->invoice_date,'due_date'=>$row->due_date,
             'currency'=>'CHF','iban'=>$row->iban??'',
+            'payment_details'=>empty($row->payment_details)?null:json_decode($row->payment_details,true,flags:JSON_THROW_ON_ERROR),
             'notes'=>$row->notes??'','terms'=>$row->terms??'',
             'vat_basis_points'=>(int)$row->vat_basis_points,
             'subtotal_minor'=>(int)$row->subtotal_minor,
@@ -477,6 +478,12 @@ final class InvoiceService
                 'updated_at'=>now(),'updated_by'=>$actor,
             ];
             if($id===null){
+                $qrSettings=\App\Support\CompanyQrBilling::read((int)$company->id);
+                if($qrSettings!==null){
+                    $payment=\App\Support\CompanyQrBilling::payment($qrSettings);
+                    $value['iban']=$payment['iban']??null;
+                    $value['payment_details']=$payment===null?null:json_encode($payment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+                }
                 $invoiceNumber=app(CompanyDocumentNumberService::class)
                     ->next((int)$company->id,'invoice');
                 $created=DB::table('service_invoices')->insertGetId(array_merge($value,[
@@ -508,6 +515,8 @@ final class InvoiceService
                 abort_unless($invoiceNumber===$old->invoice_number,409,
                     'Invoice number is stable after creation.');
                 $created=$id;
+                // Preserve the original account on an existing invoice, including a disabled/empty account.
+                $value['iban']=$old->iban;
                 DB::table('service_invoices')->where('id',$created)->update(
                     array_merge($value,($job===null && $quote===null)?[
                         'client_id'=>$client->id,'client_name_snapshot'=>$client->full_name,
