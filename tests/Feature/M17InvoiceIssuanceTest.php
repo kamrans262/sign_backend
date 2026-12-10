@@ -49,6 +49,29 @@ final class M17InvoiceIssuanceTest extends TestCase
         return [$owner,$company,$id];
     }
 
+    public function test_send_bill_only_requires_valid_qr_and_preserves_invoice_state(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice(true);
+        $url='/api/v1/invoices/'.$id;
+        $this->postJson($url.'/issue',['confirm'=>true])->assertOk();
+        config(['mail.default'=>'smtp']);
+        Mail::fake();
+        $params=['recipient_email'=>'marie@example.test','request_key'=>'bill-only-test-001'];
+        $this->postJson($url.'/send-bill',array_replace($params,['recipient_email'=>'wrong@example.test']))->assertStatus(422);
+        $this->postJson($url.'/send-bill',$params)->assertOk()->assertJsonPath('data.bill_attached',true);
+        $this->postJson($url.'/send-bill',$params)->assertOk()->assertJsonPath('data.replayed',true);
+        $this->assertDatabaseHas('service_invoice_deliveries',['service_invoice_id'=>$id,'mode'=>'bill','status'=>'sent','customer_link_id'=>null]);
+        $this->assertDatabaseCount('service_invoice_deliveries',1);
+        $this->assertDatabaseCount('service_invoice_customer_links',0);
+        $this->assertDatabaseHas('service_invoices',['id'=>$id,'status'=>'approved']);
+        $this->assertDatabaseHas('service_invoice_events',['service_invoice_id'=>$id,'event_type'=>'qr_bill_sent']);
+        [$other,$otherCompany,$otherId]=$this->readyInvoice(false);
+        $this->postJson('/api/v1/invoices/'.$otherId.'/issue',['confirm'=>true])->assertOk();
+        $this->postJson('/api/v1/invoices/'.$otherId.'/send-bill',$params)->assertStatus(422);
+        $this->assertDatabaseCount('service_invoice_deliveries',1);
+    }
+
     public function test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part(): void
     {
         Storage::fake('local');

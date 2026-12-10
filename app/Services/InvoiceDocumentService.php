@@ -485,6 +485,74 @@ final class InvoiceDocumentService
         return $this->emailContent($company,$issue?$this->verifiedSnapshot($issue):$this->snapshot($row,$company));
     }
 
+    /** Send only the bank-format payment slip; never submit a signing link or
+     * change invoice lifecycle, payment status or the frozen invoice PDF. */
+    public function sendBill(Request $request,Company $company,int $invoice): array
+    {
+        $this->manager($request,$company);
+        $data=$request->validate([
+            'request_key'=>['required','string','between:8,100','regex:/^[A-Za-z0-9._-]+$/D'],
+            'recipient_email'=>['required','email','max:255'],
+        ]);
+        $issue=$this->issueRow($company->id,$invoice);
+        $snapshot=$this->verifiedSnapshot($issue);
+        $email=trim((string)$snapshot['client_email']);
+        abort_unless(filter_var($email,FILTER_VALIDATE_EMAIL) && strcasecmp($email,trim($data['recipient_email']))===0,422,'Send the QR-bill to the invoice customer.');
+        abort_if(in_array((string)config('mail.default'),['log','array','null'],true),503,'Invoice email delivery is not configured.');
+        [$delivery,$bytes,$replayed]=DB::transaction(function()use($company,$invoice,$issue,$snapshot,$email,$data,$request){
+            $row=DB::table('service_invoices')->where('company_id',$company->id)->where('id',$invoice)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($row->status,['approved','sent'],true) && (int)$row->revision===(int)$issue->revision,409,'Invoice changed.');
+            $previous=DB::table('service_invoice_deliveries')->where('company_id',$company->id)->where('request_key',$data['request_key'])->first();
+            if($previous){
+                abort_unless((int)$previous->service_invoice_id===$invoice && $previous->mode==='bill' && $previous->recipient_email===$email,409,'Delivery request key conflict.');
+                abort_unless($previous->status==='sent',409,'Check delivery history before retrying.');
+                return [$previous->id,null,true];
+            }
+            abort_if(DB::table('service_invoice_deliveries')->where('company_id',$company->id)->where('service_invoice_id',$invoice)->where('status','pending')->exists(),409,'A previous invoice email is still pending.');
+            $current=$this->invoices->payload($this->invoices->find((int)$company->id,$invoice));
+            $payload=\App\Support\SwissPaymentQr::payload(
+                \App\Support\SwissPaymentQr::withFrozenDebtor($snapshot['payment_details']??null,(string)$snapshot['client_name'],(string)$snapshot['billing_address']),
+                $snapshot['currency'],(int)$current['amount_due_minor'],$snapshot['number']);
+            abort_if($payload===null,422,'No valid payable QR-bill is available.');
+            $pdf=new \FPDF('P','mm','A4');
+            \App\Support\SwissPaymentQr::appendPaymentPart($pdf,$payload,\App\Support\AppLocale::normalize($snapshot['locale']??'en'));
+            $bytes=$pdf->Output('S');
+            $id=DB::table('service_invoice_deliveries')->insertGetId([
+                'company_id'=>$company->id,'service_invoice_id'=>$invoice,'service_invoice_issue_id'=>$issue->id,
+                'customer_link_id'=>null,'actor_user_id'=>$request->user()?->id,'recipient_email'=>$email,
+                'mode'=>'bill','request_key'=>$data['request_key'],'status'=>'pending','created_at'=>now(),'updated_at'=>now(),
+            ]);
+            return [$id,$bytes,false];
+        });
+        if($replayed)return ['delivered'=>true,'bill_attached'=>true,'replayed'=>true];
+        $lang=\App\Support\AppLocale::normalize($snapshot['locale']??'en');
+        $number=$snapshot['number'];
+        $subject=['en'=>'QR-bill','fr'=>'QR-facture','de'=>'QR-Rechnung','it'=>'QR-fattura'][$lang].' '.$number;
+        $body=['en'=>'Please find the QR payment slip for your invoice attached.',
+            'fr'=>'Veuillez trouver ci-joint le bulletin de paiement QR de votre facture.',
+            'de'=>'Anbei finden Sie den QR-Zahlteil Ihrer Rechnung.',
+            'it'=>'In allegato trova la sezione di pagamento QR della sua fattura.'][$lang];
+        $filename='QR-Bill_'.preg_replace('/[^A-Za-z0-9_-]/','_',$number).'.pdf';
+        try {
+            Mail::raw($body,function($mail)use($email,$subject,$bytes,$filename){
+                $mail->to($email)->subject($subject)->attachData($bytes,$filename,['mime'=>'application/pdf']);
+            });
+        }catch(\Throwable $error){
+            report($error);
+            DB::table('service_invoice_deliveries')->where('id',$delivery)->update(['status'=>'failed','updated_at'=>now()]);
+            abort(502,'QR-bill email delivery was not confirmed.');
+        }
+        DB::transaction(function()use($delivery,$company,$invoice,$request,$bytes){
+            DB::table('service_invoice_deliveries')->where('id',$delivery)->update(['status'=>'sent','sent_at'=>now(),'updated_at'=>now()]);
+            DB::table('service_invoice_events')->insert([
+                'company_id'=>$company->id,'service_invoice_id'=>$invoice,'actor_user_id'=>$request->user()?->id,
+                'event_type'=>'qr_bill_sent','metadata'=>json_encode(['delivery_id'=>$delivery,'bill_sha256'=>hash('sha256',$bytes)]),'created_at'=>now(),
+            ]);
+        });
+        AuditLogger::record('invoices.qr_bill_sent',$request->user(),null,$company,['invoice_id'=>$invoice,'delivery_id'=>$delivery],$request);
+        return ['delivered'=>true,'bill_attached'=>true,'replayed'=>false];
+    }
+
     public function send(Request $request, Company $company,int $invoice): array
     {
         $this->manager($request,$company);
