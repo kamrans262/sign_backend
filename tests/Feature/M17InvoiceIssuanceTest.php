@@ -178,7 +178,41 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->assertSame($pages,$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($signed)));
         $this->assertNotSame(hash('sha256',$original),hash('sha256',$signed));
         $this->assertDatabaseHas('service_invoice_events',['service_invoice_id'=>$id,'event_type'=>'customer_signed']);
-        if($dir=getenv('QR_TEST_OUTPUT_DIR'))file_put_contents($dir.'/invoice-signed.pdf',$signed);
+        if($dir=getenv('QR_TEST_OUTPUT_DIR')){
+            file_put_contents($dir.'/invoice-signed.pdf',$signed);
+            $stored=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
+            $snapshot=json_decode($stored->snapshot,true,512,JSON_THROW_ON_ERROR);
+            file_put_contents($dir.'/invoice-signed.txt',\App\Support\SwissPaymentQr::payload($snapshot['payment_details'],'CHF',$snapshot['amount_due_at_issue_minor'],$snapshot['number']));
+        }
+    }
+
+    public function test_localized_invoice_photo_sections_and_frozen_terms(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice(true);
+        $url='/api/v1/invoices/'.$id;
+        $this->withHeader('X-App-Language','fr');
+        DB::table('service_invoices')->where('id',$id)->update(['terms'=>\App\Support\AppLocale::invoiceDefaults('en')['invoice_terms']]);
+        $this->postJson($url.'/issue',['confirm'=>true])->assertOk();
+        $stored=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
+        $snapshot=json_decode($stored->snapshot,true,512,JSON_THROW_ON_ERROR);
+        $this->assertSame('fr',$snapshot['locale']);
+        $this->assertSame(\App\Support\AppLocale::invoiceDefaults('fr')['invoice_terms'],$snapshot['terms']);
+        $link=$this->postJson($url.'/customer-link')->assertOk()->json('data.secure_link');
+        $this->get((string)parse_url($link,PHP_URL_PATH))->assertOk()->assertSee($snapshot['terms']);
+        $image=imagecreatetruecolor(320,200);
+        imagefill($image,0,0,imagecolorallocate($image,40,100,130));
+        ob_start();imagepng($image);$png=ob_get_clean();imagedestroy($image);
+        $snapshot['photos']=array_fill(0,4,['sha256'=>hash('sha256',$png)]);
+        $snapshot['company_vat']='CHE-123.456.789';
+        $snapshot['notes']='Note de test';
+        $renderer=app(\App\Services\FinancialDocumentPdfRenderer::class);
+        foreach(['en','fr','de','it'] as $lang){
+            $fixture=array_replace($snapshot,['locale'=>$lang,'terms'=>\App\Support\AppLocale::invoiceDefaults($lang)['invoice_terms']]);
+            $pdf=$renderer->render($fixture,static fn()=>['bytes'=>$png,'mime'=>'image/png']);
+            $this->assertStringStartsWith('%PDF-',$pdf);
+            if($dir=getenv('QR_TEST_OUTPUT_DIR'))file_put_contents($dir.'/invoice-locale-'.$lang.'.pdf',$pdf);
+        }
     }
 
     public function test_qr_billing_customer_payment_view_leaves_unverified_payer_blank(): void

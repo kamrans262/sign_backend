@@ -68,10 +68,11 @@ final class InvoiceDocumentService
         abort_unless(array_sum(array_column($deposits,'amount_minor'))===
             (int)$record['deposit_paid_minor'],409,'Deposit reconciliation failed.');
         // Snapshot source references; source content remains protected by M7/M10.
+        $locale=\App\Support\AppLocale::current();
         return [
             'version'=>1,'company_id'=>(int)$company->id,
             'company_name'=>$company->name,'company_address'=>$company->address??'',
-            'locale'=>\App\Support\AppLocale::current(),
+            'locale'=>$locale,
             'company_vat'=>$company->vat_number??'',
             'invoice_id'=>(int)$invoice->id,'revision'=>(int)$invoice->revision,
             'number'=>$record['number'],'type'=>$record['type'],
@@ -95,7 +96,7 @@ final class InvoiceDocumentService
             'items'=>$items,'deposits'=>$deposits,
             'email_context'=>InvoiceEmailContent::sourceContext($invoice,$items),
             'photos'=>array_values(array_filter($detail['attachments'],fn($a)=>in_array($a['mime_type'],['image/jpeg','image/png'],true))),
-            'notes'=>$record['notes'],'terms'=>$record['terms'],
+            'notes'=>$record['notes'],'terms'=>\App\Support\AppLocale::invoiceTermsForDocument($record['terms'],$locale),
             'approved_at'=>$invoice->approved_at,
         ];
     }

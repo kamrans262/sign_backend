@@ -216,7 +216,7 @@ final class FinancialDocumentPdfRenderer
             if($headingGap>0)$pdf->Ln($headingGap);
             $gap=$isQuote?2.82:4; $width=($cardWidth-14.1111-2*$gap)/3; $height=33.51;
             foreach(array_chunk($photos,3) as $row){
-                if($pdf->GetY()+$height>270){
+                if($pdf->GetY()+$height>$pdf->GetPageHeight()-$pageInset){
                     $pdf->AddPage();
                     FinancialDocumentPdfStyle::heading($pdf,$t('Attached Photos'),$pageInset,$cardWidth);
                     if($headingGap>0)$pdf->Ln($headingGap);
@@ -233,7 +233,7 @@ final class FinancialDocumentPdfRenderer
                     abort_unless($tmp!==false,503,'Unable to render invoice photo.');
                     try {
                         abort_unless(file_put_contents($tmp,$file['bytes'])===strlen($file['bytes']),503,'Unable to render invoice photo.');
-                        $pdf->Image($tmp,$pageInset+7.05555+$index*($width+$gap)+($width-$w)/2,$y+($height-$h)/2,$w,$h,$file['mime']==='image/png'?'PNG':'JPG');
+                        $pdf->Image($tmp,($isQuote?$cardInset:$pageInset+7.05555)+$index*($width+$gap)+($width-$w)/2,$y+($height-$h)/2,$w,$h,$file['mime']==='image/png'?'PNG':'JPG');
                     } finally { @unlink($tmp); }
                 }
                 $pdf->SetY($y+$height+$gap);
@@ -276,15 +276,6 @@ final class FinancialDocumentPdfRenderer
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
             $terms=trim((string)$s['terms'])===''?\App\Support\AppLocale::text('No terms and conditions have been provided.',$lang):(string)$s['terms'];
-            // Only localize exact untouched built-in invoice defaults. Never
-            // translate the customer's custom contractual text or descriptions.
-            if(!$isQuote){
-                foreach(\App\Support\AppLocale::SUPPORTED as $sourceLocale){
-                    if($terms===\App\Support\AppLocale::invoiceDefaults($sourceLocale)['invoice_terms']){
-                        $terms=\App\Support\AppLocale::invoiceDefaults($lang)['invoice_terms'];break;
-                    }
-                }
-            }
             $pdf->MultiCell($cardWidth,5,self::label($terms,max(650,mb_strlen($terms))));
         }
 

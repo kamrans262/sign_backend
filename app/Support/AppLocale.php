@@ -75,6 +75,19 @@ final class AppLocale
         ];
     }
 
+    /** Resolve built-in terms before freezing the invoice so the PDF and
+     * signing page show identical contractual text. Custom text is untouched. */
+    public static function invoiceTermsForDocument(?string $terms, string $locale): ?string
+    {
+        if($terms===null)return null;
+        foreach(self::SUPPORTED as $sourceLocale){
+            if(trim($terms)===self::invoiceDefaults($sourceLocale)['invoice_terms']){
+                return self::invoiceDefaults($locale)['invoice_terms'];
+            }
+        }
+        return $terms;
+    }
+
     /** Recognize untouched older built-in defaults without replacing user-edited text. */
     public static function isLegacyInvoiceEmail(string $template): bool
     {

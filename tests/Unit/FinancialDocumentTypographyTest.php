@@ -6,6 +6,19 @@ use Tests\TestCase;
 
 final class FinancialDocumentTypographyTest extends TestCase
 {
+    public function test_default_terms_are_localized_without_changing_custom_contracts(): void
+    {
+        $locale=\App\Support\AppLocale::class;
+        $original=$locale::invoiceDefaults('en')['invoice_terms'];
+        foreach(['en','fr','de','it'] as $lang){
+            $this->assertSame($locale::invoiceDefaults($lang)['invoice_terms'],$locale::invoiceTermsForDocument($original,$lang));
+            $this->assertSame('Custom contract, do not translate.',$locale::invoiceTermsForDocument('Custom contract, do not translate.',$lang));
+        }
+        $this->assertSame('Photos jointes',$locale::text('Attached Photos','fr'));
+        $this->assertSame('Beigefügte Fotos',$locale::text('Attached Photos','de'));
+        $this->assertSame('Foto allegate',$locale::text('Attached Photos','it'));
+    }
+
     public function test_preview_typography_and_pdf_use_same_tokens_and_physical_units(): void
     {
         $this->assertSame(13.5,Style::points(Style::TITLE));
