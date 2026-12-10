@@ -44,7 +44,7 @@ final class PublicInvoiceController extends Controller
         $pdf=$this->documents->customerPdf($token);
         return response($pdf['bytes'],200,[
             'Content-Type'=>'application/pdf',
-            'Content-Disposition'=>'inline; filename="'.$pdf['filename'].'"',
+            'Content-Disposition'=>($request->boolean('download')?'attachment':'inline').'; filename="'.$pdf['filename'].'"',
             'Cache-Control'=>'private, no-store, max-age=0',
             'X-Content-Type-Options'=>'nosniff',
             'Referrer-Policy'=>'no-referrer',

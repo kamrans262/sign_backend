@@ -170,6 +170,7 @@ final class M17InvoiceIssuanceTest extends TestCase
             ->assertSee('Read the General Terms and Conditions')
             ->assertSee('href="#invoice-terms"',false)
             ->assertSee('name="consentAccepted"',false)
+            ->assertDontSee('Download Invoice')
             ->assertDontSee('Business Signature');
         $this->get($path.'?lang=fr')->assertOk()
             ->assertSee('Aperçu de la facture')
@@ -184,6 +185,9 @@ final class M17InvoiceIssuanceTest extends TestCase
         // Existing customer links and attachment copies deliver the same
         // immutable issue; a backend design update must never rewrite it.
         $this->assertSame(hash('sha256',$officialPdf),hash('sha256',$linkedPdf));
+        $download=$this->get($path.'/pdf?download=1')->assertOk()
+            ->assertHeader('Content-Type','application/pdf')->assertDownload();
+        $this->assertSame(hash('sha256',$linkedPdf),hash('sha256',$download->baseResponse->getContent()));
         $this->get('/invoice-view/'.str_repeat('1',64))->assertNotFound();
         $this->travel(8)->days();
         $this->get($path)->assertNotFound();
