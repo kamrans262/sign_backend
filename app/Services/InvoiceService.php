@@ -402,7 +402,7 @@ final class InvoiceService
         $copiedPaths=[];
         try {
         $saved=DB::transaction(function()use($company,$fields,$items,$subtotal,$vat,
-            $total,$id,$actor,$key,$fp,$alloc,&$replayed,$copyQuotePhotos,&$copiedPaths):object{
+            $total,$id,$actor,$key,$fp,$alloc,&$replayed,$copyQuotePhotos,&$copiedPaths,$request):object{
             DB::table('companies')->where('id',$company->id)->lockForUpdate()->firstOrFail();
             if($id===null&&$key!==null){
                 $prior=DB::table('service_invoices')->where('company_id',$company->id)
