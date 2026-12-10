@@ -16,10 +16,10 @@ use setasign\Fpdi\Fpdi;
  */
 final class Sign2DigitalAddendumPdf extends Fpdi
 {
-    private const BLUE = [22, 98, 130];     // #166282
-    private const INK = [18, 37, 54];       // #122536
-    private const GREY = [138, 154, 168];   // #8A9AA8
-    private const RULE = [228, 234, 240];   // #E4EAF0
+    private const BLUE = FinancialDocumentPdfStyle::BLUE;     // #166282
+    private const INK = FinancialDocumentPdfStyle::INK;       // #122536
+    private const GREY = FinancialDocumentPdfStyle::GREY;   // #8A9AA8
+    private const RULE = FinancialDocumentPdfStyle::RULE;   // #E4EAF0
     private const LEFT = 13.4;              // 38 pt
     private const WIDTH = 183.2;
     private const INNER = 20.5;
@@ -121,16 +121,16 @@ final class Sign2DigitalAddendumPdf extends Fpdi
         }
 
         $this->ink();
-        $this->SetFont('Helvetica', 'B', 18);
+        FinancialDocumentPdfStyle::font($this,FinancialDocumentPdfStyle::TITLE,true);
         $this->SetXY(128, 20.5);
         $this->Cell(61.5, 8, $this->t('Addendum'), 0, 1, 'R');
         $this->grey();
-        $this->SetFont('Helvetica', '', 12);
+        FinancialDocumentPdfStyle::font($this,FinancialDocumentPdfStyle::NUMBER);
         $this->SetXY(124, 30);
         $this->Cell(65.5, 6, self::pdfText((string) $item->number), 0, 1, 'R');
 
         $this->ink();
-        $this->SetFont('Helvetica', 'B', 14);
+        FinancialDocumentPdfStyle::font($this,FinancialDocumentPdfStyle::BILL_TO,true);
         $this->SetXY(self::INNER, 41);
         $this->Cell(90, 7, $this->t('Bill To:'));
         $this->grey();
@@ -167,7 +167,7 @@ final class Sign2DigitalAddendumPdf extends Fpdi
         if (trim($text) === '') return;
         $this->ensureSpace(22);
         $this->ink();
-        $this->SetFont('Helvetica', 'B', 14);
+        FinancialDocumentPdfStyle::font($this,FinancialDocumentPdfStyle::SECTION,true);
         $this->SetX(self::LEFT);
         $this->MultiCell(self::WIDTH, 7, self::pdfText($heading));
         $this->Ln(3);
@@ -261,22 +261,7 @@ final class Sign2DigitalAddendumPdf extends Fpdi
 
     private function totalRow(string $label, string $amount, bool $total = false): void
     {
-        $this->ensureSpace(10);
-        $y = $this->GetY();
-        if ($total) {
-            $this->SetFillColor(...self::BLUE);
-            $this->Rect(self::LEFT, $y, self::WIDTH, 9, 'F');
-            $this->SetTextColor(255, 255, 255);
-        } else {
-            $this->grey();
-        }
-        $this->SetFont('Helvetica', $total ? 'B' : '', $total ? 12 : 10);
-        $this->SetXY(112, $y + 1);
-        $this->Cell(36, 7, self::pdfText($label), 0, 0, 'R');
-        if (!$total) $this->ink();
-        $this->SetXY(151, $y + 1);
-        $this->Cell(38.5, 7, self::pdfText($amount), 0, 0, 'R');
-        $this->SetY($y + 9);
+        FinancialDocumentPdfStyle::totalRow($this,self::pdfText($label),self::pdfText($amount),$total,9);
     }
 
     private function photos(Addendum $item): void
@@ -286,8 +271,7 @@ final class Sign2DigitalAddendumPdf extends Fpdi
         $this->ensureSpace(50);
         $this->Ln(5);
         $this->ink();
-        $this->SetFont('Helvetica', 'B', 11);
-        $this->Cell(self::WIDTH, 7, $this->t('Attached Photos'), 0, 1);
+        FinancialDocumentPdfStyle::heading($this,$this->t('Attached Photos'));
         foreach (array_chunk($photos, 3) as $row) {
             $this->ensureSpace(43);
             $y = $this->GetY();
@@ -350,7 +334,7 @@ final class Sign2DigitalAddendumPdf extends Fpdi
         $this->Rect(self::LEFT, $y, self::WIDTH, 47);
         $this->ink();
         $this->SetXY(self::INNER, $y + 4);
-        $this->SetFont('Helvetica', 'B', 14);
+        FinancialDocumentPdfStyle::font($this,FinancialDocumentPdfStyle::SECTION,true);
         $this->Cell(170, 7, $this->t('Original Signed Document'));
         $entries = [
             'Original quote' => (string) ($quote->custom_quote_number ?: $quote->reference_number),

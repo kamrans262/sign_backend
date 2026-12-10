@@ -1,0 +1,59 @@
+<?php
+namespace App\Services;
+
+/** Shared financial-document design tokens and drawing primitives.
+ * Server-authoritative invoices and addenda keep their independent data
+ * validation and signing boundaries, not independent typography.
+ */
+final class FinancialDocumentPdfStyle
+{
+    public const BLUE=[22,98,130], INK=[18,37,54], GREY=[138,154,168], RULE=[228,234,240];
+    public const MARGIN=13.4056, WIDTH=183.1888;
+    public const TITLE=18, NUMBER=12, BILL_TO=14, CONTACT=11, SECTION=12,
+        BODY=11, TABLE_HEADER=11, TABLE_BODY=10, TOTAL=12, CAPTION=10;
+
+    public static function font(\FPDF $pdf,int $size,bool $bold=false): void
+    {
+        // FPDF core Helvetica is the supported server fallback; no font
+        // downloads, filesystem or external rendering service at issue time.
+        $pdf->SetFont('Helvetica',$bold?'B':'',$size);
+    }
+
+    public static function heading(\FPDF $pdf,string $encoded,float $x=self::MARGIN,float $width=self::WIDTH): void
+    {
+        $pdf->SetX($x);$pdf->SetTextColor(...self::INK);
+        self::font($pdf,self::SECTION,true);
+        $pdf->Cell($width,7,$encoded,0,1);
+    }
+
+    public static function totalRow(\FPDF $pdf,string $label,string $value,bool $total,float $height=7): void
+    {
+        $right=self::MARGIN+self::WIDTH-7.0555;
+        $size=$total?self::TOTAL:self::TABLE_BODY;
+        self::font($pdf,$size,$total);
+        $lines=[];
+        $line='';
+        foreach(explode(' ',$label) as $word){
+            $candidate=$line===''?$word:$line.' '.$word;
+            if($pdf->GetStringWidth($candidate)<=43-2){$line=$candidate;continue;}
+            if($line!=='')$lines[]=$line;
+            $line=$word;
+        }
+        $lines[]=$line;
+        $height=max($height,count($lines)*4.4+1);
+        if($pdf->GetY()+$height>$pdf->GetPageHeight()-self::MARGIN)$pdf->AddPage();
+        $y=$pdf->GetY();
+        if($total){
+            $pdf->SetFillColor(...self::BLUE);
+            $pdf->Rect($right-83,$y,86,$height,'F');
+        }
+        $pdf->SetTextColor(...($total?[255,255,255]:self::GREY));
+        foreach($lines as $i=>$part){
+            $pdf->SetXY($right-80,$y+($height-count($lines)*4.4)/2+$i*4.4);
+            $pdf->Cell(43,4.4,$part,0,0,'R');
+        }
+        $pdf->SetXY($right-37,$y);
+        $pdf->SetTextColor(...($total?[255,255,255]:self::INK));
+        $pdf->Cell(37,$height,$value,0,1,'R');
+    }
+}

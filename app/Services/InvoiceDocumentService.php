@@ -114,9 +114,9 @@ final class InvoiceDocumentService
         $pdf->SetAuthor('Sign2Digital');
         $pdf->SetAutoPageBreak(true,13.4056);
         // Flutter quotation: 38pt outer margins, 20pt inner card padding.
-        $pageInset=13.4056;
+        $pageInset=FinancialDocumentPdfStyle::MARGIN;
         $cardInset=$compact?17:20.4611;
-        $cardWidth=183.1888;
+        $cardWidth=FinancialDocumentPdfStyle::WIDTH;
         $cardRight=$pageInset+$cardWidth;
         $innerRight=$cardRight-7.0555;
         $pdf->SetMargins($pageInset,$pageInset,$pageInset);
@@ -124,13 +124,13 @@ final class InvoiceDocumentService
 
         // Sign2Digital quotation palette: primary #166282, ink #122536,
         // placeholder #8A9AA8 and light border #E4EAF0.
-        $ink=[18,37,54];
-        $grey=[138,154,168];
-        $blue=[22,98,130];
+        $ink=FinancialDocumentPdfStyle::INK;
+        $grey=FinancialDocumentPdfStyle::GREY;
+        $blue=FinancialDocumentPdfStyle::BLUE;
         $pdf->SetDrawColor(228,234,240);
         $pdf->SetLineWidth(.3);
 
-        $pdf->SetFont('Arial','B',18);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TITLE,true);
         $pdf->SetTextColor(...$ink);
         $logo=public_path('admin-assets/logo.png');
         if(is_file($logo)) {
@@ -143,15 +143,15 @@ final class InvoiceDocumentService
         $pdf->SetXY(129,$cardInset);
         $pdf->Cell($innerRight-129,8,$t('Invoice'),0,1,'R');
         $pdf->SetTextColor(...$grey);
-        $pdf->SetFont('Arial','',12);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::NUMBER);
         $pdf->SetXY(125,$cardInset+11);
         $pdf->Cell($innerRight-125,6,self::label($s['number']),0,1,'R');
 
         $pdf->SetTextColor(...$ink);
         $pdf->SetXY($cardInset,$compact?30:40);
-        $pdf->SetFont('Arial','B',11);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER,true);
         $pdf->MultiCell(88,$compact?4.5:6,self::label($s['company_name']));
-        $pdf->SetFont('Arial','',11);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
         $pdf->SetTextColor(...$grey);
         if($s['company_address']) {
             $pdf->SetX($cardInset);
@@ -165,10 +165,10 @@ final class InvoiceDocumentService
         $billY=max($compact?42:57,$companyEnd+($compact?1:4));
         $pdf->SetXY($cardInset,$billY);
         $pdf->SetTextColor(...$ink);
-        $pdf->SetFont('Arial','B',14);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BILL_TO,true);
         $pdf->Cell(85,$compact?6:7,$t('Bill To:'),0,1);
         $pdf->SetTextColor(...$grey);
-        $pdf->SetFont('Arial','',11);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
         $pdf->SetX($cardInset);
         $pdf->MultiCell(85,$compact?4.5:6,self::label($s['client_name']));
         if($s['billing_address']) {
@@ -191,12 +191,12 @@ final class InvoiceDocumentService
             [$t('Due date'),$date($s['due_date'])],
         ] as [$label,$value]) {
             $pdf->SetXY($dateGroupLeft,$metaY);
-            $pdf->SetFont('Arial','B',11);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER,true);
             $pdf->SetTextColor(...$ink);
             $pdf->MultiCell(30,$compact?4.5:6,$label,0,'R');
             $labelEnd=$pdf->GetY();
             $pdf->SetXY($dateGroupLeft+32.1167,$metaY);
-            $pdf->SetFont('Arial','',11);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
             $pdf->SetTextColor(...$grey);
             $pdf->MultiCell(35.8833,$compact?4.5:6,$value,0,'R');
             $metaY=max($labelEnd,$pdf->GetY())+($compact?1:2.822);
@@ -214,7 +214,7 @@ final class InvoiceDocumentService
             $pdf->SetX($pageInset);
             $pdf->SetFillColor(...$blue);
             $pdf->SetTextColor(255,255,255);
-            $pdf->SetFont('Arial','B',11);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER,true);
             $pdf->Cell($tableWidths[0],$compact?7:10,$t('Description'),0,0,'L',true);
             $pdf->Cell($tableWidths[1],$compact?7:10,$t('Qty'),0,0,'R',true);
             $pdf->Cell($tableWidths[2],$compact?7:10,$t('Unit Price'),0,0,'R',true);
@@ -222,10 +222,10 @@ final class InvoiceDocumentService
         };
         $tableHeader();
         $pdf->SetTextColor(...$ink);
-        $pdf->SetFont('Arial','',10);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_BODY);
         foreach($s['items'] as $item) {
             $pdf->SetTextColor(...$ink);
-            $pdf->SetFont('Arial','',10);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_BODY);
             $description=self::label((string)$item['description'],1000);
             $lines=$pdf->wrappedLines($description,$tableWidths[0]-2);
             $height=max($compact?6.5:9,count($lines)*4.5+($compact?2:4));
@@ -256,24 +256,7 @@ final class InvoiceDocumentService
         foreach($lines as $name=>$value) {
             $isTotal=in_array($name,['Total','Amount Due'],true);
             $displayName=str_starts_with($name,'VAT (')?$t('VAT').substr($name,3):$t($name);
-            $fontSize=$isTotal?12:10;
-            $pdf->SetFont('Arial',$isTotal?'B':'',$fontSize);
-            $labels=$pdf->wrappedLines($displayName,43);
-            $rowHeight=max($compact?5.2:9,count($labels)*4.4+1);
-            if($pdf->GetY()+$rowHeight>283)$pdf->AddPage();
-            $y=$pdf->GetY();
-            if($isTotal){
-                $pdf->SetFillColor(...$blue);
-                $pdf->Rect($innerRight-77.0833,$y,80.0833,$rowHeight,'F');
-            }
-            $pdf->SetTextColor(...($isTotal?[255,255,255]:$grey));
-            foreach($labels as $i=>$label){
-                $pdf->SetXY($innerRight-74.0833,$y+($rowHeight-count($labels)*4.4)/2+$i*4.4);
-                $pdf->Cell(43,4.4,$label,0,0,'R');
-            }
-            $pdf->SetXY($innerRight-31.0833,$y);
-            $pdf->SetTextColor(...($isTotal?[255,255,255]:$ink));
-            $pdf->Cell(31.0833,$rowHeight,$value,0,1,'R');
+            FinancialDocumentPdfStyle::totalRow($pdf,$displayName,$value,$isTotal,$compact?5.2:9);
         }
 
         // Reserve signature ink and date above the payment strip, keeping
@@ -283,7 +266,7 @@ final class InvoiceDocumentService
         $y=max(28,$pdf->GetY()+19);
         $pdf->SetDrawColor(138,154,168);$pdf->SetLineWidth(.4);
         $pdf->Line($x,$y,$x+$w,$y);$pdf->Line($dateX,$y,$dateX+$w,$y);
-        $pdf->SetFont('Arial','',10);$pdf->SetTextColor(...$grey);
+        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_BODY);$pdf->SetTextColor(...$grey);
         $pdf->SetXY($x,$y+1);$pdf->Cell($w,4,$t('Customer Signature'));
         $pdf->SetXY($dateX,$y+1);$pdf->Cell($w,4,$t('Date'));
         $pdf->SetSubject(sprintf('S2D-SIG-V1:%d:%.3f:%.3f:%.3f:%.3f',$pdf->PageNo(),$x,$y,$dateX,$w));
@@ -296,8 +279,7 @@ final class InvoiceDocumentService
             if($pdf->GetY()>235)$pdf->AddPage();
             $pdf->SetX($cardInset);
             $pdf->SetTextColor(...$ink);
-            $pdf->SetFont('Arial','B',12);
-            $pdf->Cell($cardWidth-14.1111,7,$t('Attached Photos'),0,1);
+            FinancialDocumentPdfStyle::heading($pdf,$t('Attached Photos'),$pageInset,$cardWidth);
             $gap=2.82; $width=($cardWidth-14.1111-2*$gap)/3; $height=33.51;
             if($compact){
                 $savedY=$pdf->GetY();
@@ -335,20 +317,18 @@ final class InvoiceDocumentService
         // bank-format detachable slip remains available separately.
         if($s['notes']) {
             $pdf->SetTextColor(...$ink);
-            $pdf->SetX($pageInset);$pdf->SetFont('Arial','B',12);
-            $pdf->Cell(172,7,$t('Notes'),0,1);
+            FinancialDocumentPdfStyle::heading($pdf,$t('Notes'),$pageInset,$cardWidth);
             $pdf->SetTextColor(...$grey);
-            $pdf->SetFont('Arial','',11);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
             $pdf->MultiCell(172,5,self::label($s['notes'],max(650,mb_strlen($s['notes']))));
             $pdf->Ln($compact?2:8);
         }
         if($paymentQr!==null)\App\Support\SwissPaymentQr::appendInlinePaymentDetails($pdf,$paymentQr,$lang,$pageInset,$cardWidth);
         {
             $pdf->SetTextColor(...$ink);
-            $pdf->SetX($pageInset);$pdf->SetFont('Arial','B',12);
-            $pdf->Cell($cardWidth,7,$t('General Terms & Conditions'),0,1);
+            FinancialDocumentPdfStyle::heading($pdf,$t('General Terms & Conditions'),$pageInset,$cardWidth);
             $pdf->SetTextColor(...$grey);
-            $pdf->SetFont('Arial','',11);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
             $terms=trim((string)$s['terms'])===''?\App\Support\AppLocale::text('No terms and conditions have been provided.',$lang):(string)$s['terms'];
             $pdf->MultiCell($cardWidth,5,self::label($terms,max(650,mb_strlen($terms))));
         }
@@ -659,7 +639,7 @@ final class InvoiceDocumentService
                 $pdf->SetTextColor(18,37,54);
                 $pdf->SetFont('Arial','B',15);
                 $pdf->Cell(0,10,$t('Customer Signature'),0,1);
-                $pdf->SetFont('Arial','',11);
+                FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
                 $pdf->MultiCell(0,7,$t('Invoice').' '.self::label($s['number']));
                 $pdf->MultiCell(0,7,self::label($s['client_name']));
                 $pdf->MultiCell(0,7,$t('Date').': '.$signedAt->format('d/m/Y H:i').' UTC');

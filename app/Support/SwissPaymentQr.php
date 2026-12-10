@@ -212,8 +212,7 @@ final class SwissPaymentQr
         $required=7+1+$height+2;
         if($measureOnly)return $required;
         if($pdf->GetY()+$required>$pdf->GetPageHeight()-13.4056)$pdf->AddPage();
-        $pdf->SetX($x);$pdf->SetTextColor(18,37,54);$pdf->SetFont('Arial','B',12);
-        $pdf->Cell($width,7,$enc(AppLocale::text('Payment Details',$locale)),0,1);
+        \App\Services\FinancialDocumentPdfStyle::heading($pdf,$enc(AppLocale::text('Payment Details',$locale)),$x,$width);
         $top=$pdf->GetY()+1;
         $pdf->SetTextColor(0,0,0);$pdf->SetDrawColor(0,0,0);$pdf->SetLineWidth(.2);
         $pdf->Rect($x,$top,$width,$height);$pdf->Line($x+$leftWidth,$top,$x+$leftWidth,$top+$height);
