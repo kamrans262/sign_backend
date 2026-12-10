@@ -34,6 +34,11 @@ final class PublicInvoiceController extends Controller
         ]);
     }
 
+    public function paymentSlip(Request $request,string $token)
+    {
+        return $this->documents->paymentSlip($token);
+    }
+
     public function pdf(Request $request,string $token)
     {
         $pdf=$this->documents->customerPdf($token);

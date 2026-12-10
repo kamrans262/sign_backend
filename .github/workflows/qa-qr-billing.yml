@@ -18,4 +18,10 @@ jobs:
           coverage: none
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
-      - run: php artisan test --filter='SwissPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part'
+      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr php artisan test --filter='SwissPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part'
+      - name: Decode rendered Swiss QR from PDF
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils zbar-tools
+          pdftoppm -f 2 -l 2 -r 300 -png -singlefile /tmp/s2d-qr/backend-qr.pdf /tmp/s2d-qr/backend-qr
+          zbarimg --quiet --raw /tmp/s2d-qr/backend-qr.png > /tmp/s2d-qr/decoded.txt
+          python3 -c "from pathlib import Path; p=Path('/tmp/s2d-qr'); assert (p/'decoded.txt').read_bytes().rstrip(b'\x0a\x0d') == (p/'backend-qr.txt').read_bytes()"

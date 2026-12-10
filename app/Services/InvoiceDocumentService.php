@@ -548,6 +548,15 @@ final class InvoiceDocumentService
         return $details;
     }
 
+    public function paymentSlip(string $token): \Illuminate\Http\Response
+    {
+        $issue=$this->customerIssue($token);
+        $snapshot=$this->verifiedSnapshot($issue);
+        $current=$this->invoices->payload($this->invoices->find((int)$issue->company_id,(int)$issue->service_invoice_id));
+        return \App\Support\SwissPaymentQr::paymentPdfResponse(\App\Support\SwissPaymentQr::payload(
+            $snapshot['payment_details']??null,$snapshot['currency'],(int)$current['amount_due_minor'],$snapshot['number']));
+    }
+
     public function customerPhoto(string $token,int $attachment): array
     {
         $issue=$this->customerIssue($token);

@@ -16,7 +16,14 @@ final class SwissPaymentQrTest extends TestCase
         $matrix=SwissPaymentQr::matrix($payload);$this->assertGreaterThan(20,count($matrix));$this->assertCount(count($matrix),$matrix[0]);
         $this->assertTrue($matrix[0][0]);
         $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();SwissPaymentQr::appendPaymentPart($pdf,$payload,'fr');
-        $this->assertStringStartsWith('%PDF-',$pdf->Output('S'));
+        $bytes=$pdf->Output('S');
+        $this->assertStringStartsWith('%PDF-',$bytes);
+        if($dir=getenv('QR_TEST_OUTPUT_DIR')){
+            file_put_contents($dir.'/backend-qr.pdf',$bytes);
+            file_put_contents($dir.'/backend-qr.txt',$payload);
+        }
+        $this->assertTrue(CompanyQrBilling::printable('Genève'));
+        $this->assertFalse(CompanyQrBilling::printable('Example 😀'));
         $this->assertNull(SwissPaymentQr::payload($p,'CHF',0,'INV-001'));
         $this->assertStringStartsWith('data:image/svg+xml;base64,',SwissPaymentQr::svgDataUrl($payload));
         $payer=SwissPaymentQr::withDebtor($p,'Example Customer',"Example Street 2\n1200 Geneva",'CH');

@@ -6,6 +6,11 @@ namespace App\Support;
 final class PublicPageText
 {
     private const LABELS = [
+        'Scan to Pay' => ['fr'=>'Scanner pour payer','de'=>'Scannen und bezahlen','it'=>'Scansiona per pagare'],
+        'Additional information' => ['fr'=>'Informations supplémentaires','de'=>'Zusätzliche Informationen','it'=>'Informazioni supplementari'],
+        'Payable by' => ['fr'=>'Payable par','de'=>'Zahlbar durch','it'=>'Pagabile da'],
+        'Download QR-bill' => ['fr'=>'Télécharger la QR-facture','de'=>'QR-Rechnung herunterladen','it'=>'Scarica la QR-fattura'],
+        'Use this on-screen code for electronic banking only. For paper payment, download the full QR-bill and print at actual size.' => ['fr'=>'Utilisez ce code à l’écran uniquement pour le paiement électronique. Pour un paiement sur papier, téléchargez la QR-facture complète et imprimez-la à taille réelle.','de'=>'Verwenden Sie diesen Bildschirmcode nur für elektronische Zahlungen. Laden Sie für eine Papierzahlanweisung die vollständige QR-Rechnung herunter und drucken Sie sie in Originalgrösse.','it'=>'Usa il codice a schermo solo per pagamenti elettronici. Per il pagamento cartaceo, scarica la QR-fattura completa e stampala a dimensioni reali.'],
         'Invoice Preview' => ['fr'=>'Aperçu de la facture','de'=>'Rechnungsvorschau','it'=>'Anteprima fattura'],
         'Deposit Paid' => ['fr'=>'Acompte payé','de'=>'Anzahlung bezahlt','it'=>'Acconto versato'],
         'Amount Received' => ['fr'=>'Montant reçu','de'=>'Erhaltener Betrag','it'=>'Importo ricevuto'],

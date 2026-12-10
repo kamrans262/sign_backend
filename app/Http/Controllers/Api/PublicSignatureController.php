@@ -120,6 +120,7 @@ final class PublicSignatureController extends Controller
             'quote' => $item->quote->loadMissing('company'),
             'signing' => $item,
             'signingToken' => $token,
+            'paymentSlipUrl' => route('signing.public.payment',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]),
             'businessSignatureDataUrl' => $businessSignatureDataUrl,
         ], 200, [
             'Cache-Control'=>'private, no-store, max-age=0',
@@ -127,6 +128,14 @@ final class PublicSignatureController extends Controller
             'Referrer-Policy'=>'no-referrer',
             'X-Content-Type-Options'=>'nosniff',
         ]);
+    }
+
+    public function paymentSlip(Request $request,string $token)
+    {
+        $item=$this->requestForToken($token);
+        $quote=$item->quote;
+        return \App\Support\SwissPaymentQr::paymentPdfResponse(\App\Support\SwissPaymentQr::payload(
+            $quote->payment_details,$quote->currency,(int)$quote->deposit_minor,$quote->custom_quote_number?:$quote->reference_number));
     }
 
     public function approvedPdf(Request $request, string $token)

@@ -50,9 +50,11 @@ final class SwissPaymentQr
         catch(\Illuminate\Validation\ValidationException){return null;}
         $qrr=self::isQrIban($p['iban']);
         $reference=$qrr?(string)($payment['paymentReference']??''):'';
+        if(!$qrr && trim((string)($payment['paymentReference']??''))!=='')return null;
         if($qrr && ($currency!=='CHF' || !preg_match('/^[0-9]{27}$/D',$reference)
             || $reference===str_repeat('0',27) || self::checkDigit(substr($reference,0,26))!==(int)$reference[26]))return null;
         $message=mb_substr(preg_replace('/[\x00-\x1f\x7f]/u',' ',trim($documentNumber))??'',0,140);
+        if(!CompanyQrBilling::printable($message))return null;
         $d=$payment['debtor']??null;
         $debtor=['','','','','','',''];
         if(is_array($d)){
@@ -60,18 +62,19 @@ final class SwissPaymentQr
             $valid=true;
             foreach($fields as $key=>$max){
                 $value=(string)($d[$key]??'');
-                if(mb_strlen($value)>$max || preg_match('/[\x00-\x1f\x7f]/u',$value) ||
+                if(mb_strlen($value)>$max || !CompanyQrBilling::printable($value) ||
                     ($key!=='buildingNumber' && trim($value)===''))$valid=false;
             }
             if($valid&&in_array($d['country'],['CH','LI'],true))$debtor=['S',$d['name'],$d['street'],$d['buildingNumber']??'',$d['postalCode'],$d['city'],$d['country']];
         }
-        return implode("\n",[
+        $payload=implode("\n",[
             'SPC','0200','1',$p['iban'],'S',$p['accountHolder'],$p['street'],$p['buildingNumber'],$p['postalCode'],$p['city'],$p['country'],
             '','','','','','','',
             intdiv($minor,100).'.'.str_pad((string)($minor%100),2,'0',STR_PAD_LEFT),$currency,
             ...$debtor,
             $qrr?'QRR':'NON',$reference,$message,'EPD',
         ]);
+        return strlen($payload)<=997?$payload:null;
     }
     public static function matrix(string $payload): array
     {
@@ -89,6 +92,17 @@ final class SwissPaymentQr
             }
         }
         throw new \InvalidArgumentException('Payment QR exceeds supported capacity.');
+    }
+    /** A payment-only document is intentionally separate from the signed original. */
+    public static function paymentPdfResponse(?string $payload): \Illuminate\Http\Response
+    {
+        abort_if($payload===null,404,'No payment is requested.');
+        $pdf=new \FPDF('P','mm','A4');
+        self::appendPaymentPart($pdf,$payload,AppLocale::current());
+        return response($pdf->Output('S'),200,[
+            'Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="Swiss-QR-Bill.pdf"',
+            'Cache-Control'=>'private, no-store, max-age=0','Referrer-Policy'=>'no-referrer','X-Content-Type-Options'=>'nosniff',
+        ]);
     }
     /** Safe, local image: no banking data sent to third-party QR services. */
     public static function svgDataUrl(string $payload): string
@@ -128,9 +142,9 @@ final class SwissPaymentQr
         $rows=explode("\n",$payload);
         $labels=[
             'en'=>['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'],
-            'fr'=>['Récépissé','Section paiement','Compte / Payable à','Référence','Informations supplémentaires','Payable par (nom/adresse)','Monnaie','Montant','Point de dépôt','À détacher avant le versement'],
+            'fr'=>['Récépissé','Section paiement','Compte / Payable à','Référence','Informations supplémentaires','Payable par (nom/adresse)','Monnaie','Montant','Point de dépôt','A détacher avant le versement'],
             'de'=>['Empfangsschein','Zahlteil','Konto / Zahlbar an','Referenz','Zusätzliche Informationen','Zahlbar durch (Name/Adresse)','Währung','Betrag','Annahmestelle','Vor der Einzahlung abzutrennen'],
-            'it'=>['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni aggiuntive','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione','Da staccare prima del versamento'],
+            'it'=>['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni supplementari','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione','Da staccare prima del versamento'],
         ][$locale]??['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'];
         $pdf->AddPage('P','A4');
         $pdf->SetAutoPageBreak(false);
@@ -141,9 +155,9 @@ final class SwissPaymentQr
             $pdf->SetFont('Arial',$bold?'B':'',$size);$pdf->SetXY($x,$y);$pdf->Cell($w,3.8,$encode($v));
         };
         $field=static function(float $x,float $y,float $w,string $label,string $value,int $size)use($pdf,$encode):float{
-            $pdf->SetFont('Arial','B',$size-2);$pdf->SetXY($x,$y);$pdf->Cell($w,3.1,$encode($label),0,1);
-            $pdf->SetFont('Arial','',$size);$pdf->SetX($x);$pdf->MultiCell($w,3.5,$encode($value));
-            return $pdf->GetY()+1.5;
+            $pdf->SetFont('Arial','B',max(6,$size-2));$pdf->SetXY($x,$y);$pdf->MultiCell($w,3.1,$encode($label));
+            $pdf->SetFont('Arial','',$size);$pdf->SetX($x);$pdf->MultiCell($w,max(2.6,$size*.35),$encode($value));
+            return $pdf->GetY()+1.0;
         };
         $corners=static function(float $x,float $y,float $w,float $h)use($pdf):void{
             $pdf->SetLineWidth(.265);
@@ -158,23 +172,27 @@ final class SwissPaymentQr
         $payer=$rows[20]==='S'?$rows[21]."\n".trim($rows[22].' '.$rows[23])."\n".$rows[24].' '.$rows[25].($rows[26]==='CH'?'':', '.$rows[26]):'';
         $payerLabel=['en'=>'Payable by','fr'=>'Payable par','de'=>'Zahlbar durch','it'=>'Pagabile da'][$locale]??'Payable by';
         $pdf->Line(0,$top,210,$top);$pdf->Line(62,$top,62,297);
-        $line(5,$top-5,195,$labels[9],8);
+        $line(5,$top-5,52,$labels[9],6);
+        $line(67,$top-5,138,$labels[9],8);
         $line(5,$top+5,52,$labels[0],11,true);$line(67,$top+5,51,$labels[1],11,true);
         self::draw($pdf,$payload,67,$top+17);
-        $y=$field(5,$top+13,52,$labels[2],$account,8);
-        if($ref!=='')$y=$field(5,$y,52,$labels[3],$ref,8);
-        if($payer!=='')$field(5,$y,52,$payerLabel,$payer,8);
+        // SIX allows omission of street/house number in the narrow receipt.
+        $receiptAccount=implode("\n",[implode(' ',str_split($rows[3],4)),$rows[5],$rows[8].' '.$rows[9].($rows[10]==='CH'?'':', '.$rows[10])]);
+        $receiptPayer=$payer===''?'':$rows[21]."\n".$rows[24].' '.$rows[25].($rows[26]==='CH'?'':', '.$rows[26]);
+        $y=$field(5,$top+13,52,$labels[2],$receiptAccount,7);
+        if($ref!=='')$y=$field(5,$y,52,$labels[3],$ref,7);
+        if($payer!=='')$field(5,$y,52,$payerLabel,$receiptPayer,7);
         else {$line(5,$y,52,$labels[5],6,true);$corners(5,$y+4,52,20);}
-        $line(5,$top+68,20,$labels[6],6,true);$line(27,$top+68,30,$labels[7],6,true);
-        $line(5,$top+72,20,$rows[19],8);$line(27,$top+72,30,$amount,8);
+        $line(5,$top+68,20,$labels[6],6,true);$line(22,$top+68,35,$labels[7],6,true);
+        $line(5,$top+72,20,$rows[19],8);$line(22,$top+72,35,$amount,8);
         $pdf->SetFont('Arial','B',6);$pdf->SetXY(5,$top+83);$pdf->Cell(52,4,$encode($labels[8]),0,0,'R');
         $y=$field(118,$top+5,87,$labels[2],$account,10);
         if($ref!=='')$y=$field(118,$y,87,$labels[3],$ref,10);
         if($rows[29]!=='')$y=$field(118,$y,87,$labels[4],$rows[29],10);
         if($payer!=='')$field(118,$y,87,$payerLabel,$payer,10);
         else {$line(118,$y,87,$labels[5],8,true);$corners(118,$y+4,65,25);}
-        $line(67,$top+68,20,$labels[6],8,true);$line(89,$top+68,24,$labels[7],8,true);
-        $line(67,$top+72,20,$rows[19],10);$line(89,$top+72,24,$amount,10);
+        $line(67,$top+68,20,$labels[6],8,true);$line(80,$top+68,33,$labels[7],8,true);
+        $line(67,$top+72,20,$rows[19],10);$line(80,$top+72,33,$amount,10);
     }
 
 }

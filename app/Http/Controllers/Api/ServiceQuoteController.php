@@ -612,6 +612,15 @@ class ServiceQuoteController extends Controller
             ->get(['revision','snapshot','created_at'])->toArray()]]);
     }
 
+    public function publicPaymentSlip(Request $request,int $quote)
+    {
+        $item=ServiceQuote::query()->with('company')->findOrFail($quote);
+        abort_unless(in_array($item->status,['approved','sent'],true) && $item->company?->status==='active'
+            && (string)$request->query('v')===(string)$item->link_version,404);
+        return \App\Support\SwissPaymentQr::paymentPdfResponse(\App\Support\SwissPaymentQr::payload(
+            $item->payment_details,$item->currency,(int)$item->deposit_minor,$item->custom_quote_number?:$item->reference_number));
+    }
+
     public function publicShow(Request $request, int $quote)
     {
         $item=ServiceQuote::query()->with(['items','company:id,name,address,email,phone_number,vat_number'])->findOrFail($quote);
@@ -619,7 +628,10 @@ class ServiceQuoteController extends Controller
         // Archive invalidates all previously issued URLs, including after restore.
         abort_unless((string)$request->query('v') === (string)$item->link_version,404);
         if (!$request->expectsJson()) {
-            return response()->view('public.quote',['quote'=>$item],200,
+            $expires=(int)$request->query('expires',0);
+            $paymentSlipUrl=$expires>time()?URL::temporarySignedRoute('quotes.public.payment',
+                \Illuminate\Support\Carbon::createFromTimestamp($expires),['quote'=>$item->id,'v'=>$item->link_version,'lang'=>\App\Support\AppLocale::current()]):null;
+            return response()->view('public.quote',['quote'=>$item,'paymentSlipUrl'=>$paymentSlipUrl],200,
                 ['Cache-Control'=>'no-store','X-Robots-Tag'=>'noindex']);
         }
         $data=$this->payload($item);

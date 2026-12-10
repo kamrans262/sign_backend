@@ -70,11 +70,17 @@ final class DocumentPreferencesController
                 }
                 $texts[$key] = $value;
             }
+            $qr = array_key_exists('qr_billing',$data) ? \App\Support\CompanyQrBilling::normalize($data['qr_billing']) : null;
             DB::table('company_document_preferences')->updateOrInsert(['company_id' => $company->id], [
                 'vat_basis_points' => array_key_exists('vat_basis_points', $data) ? $data['vat_basis_points'] : $current?->vat_basis_points,
                 'texts' => json_encode((object) $texts, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'qr_billing' => array_key_exists('qr_billing',$data) ? json_encode(\App\Support\CompanyQrBilling::normalize($data['qr_billing']),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE) : $current?->qr_billing,
+                'qr_billing' => $qr!==null ? json_encode($qr,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE) : $current?->qr_billing,
             ]);
+            if($qr!==null){
+                $old=json_decode($current?->qr_billing??'null',true);
+                if($old!==$qr)\App\Support\AuditLogger::record('company.qr_billing.updated',$request->user(),$locked,$locked,
+                    ['enabled'=>$qr['enabled'],'account_changed'=>($old['iban']??null)!==$qr['iban']],$request);
+            }
         });
         return $this->show($request);
     }
