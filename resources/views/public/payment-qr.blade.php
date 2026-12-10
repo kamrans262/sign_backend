@@ -80,5 +80,10 @@
       </div>
     </div>
   </div>
+  @if(!empty($paymentSlipUrl))
+  <div class="swiss-payment-actions">
+    <a href="{{ $paymentSlipUrl }}" download>{{ \App\Support\PublicPageText::tr('Download QR-bill') }}</a>
+  </div>
+  @endif
 </section>
 @endif

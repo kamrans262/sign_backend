@@ -67,7 +67,7 @@ final class M17InvoiceIssuanceTest extends TestCase
         $link=$this->postJson($url.'/customer-link')->assertOk()->json('data.secure_link');
         $path=(string)parse_url($link,PHP_URL_PATH);
         $this->get($path)->assertOk()->assertSee('data:image/svg+xml;base64,',false)
-            ->assertDontSee('Download QR-bill')->assertDontSee('Use this on-screen code for electronic banking only.')->assertSee('data-payment-layout="swiss-qr-bill"',false)
+            ->assertSee('Download QR-bill')->assertDontSee('Use this on-screen code for electronic banking only.')->assertSee('data-payment-layout="swiss-qr-bill"',false)
             ->assertSee('Receipt')->assertSee('Payment part')->assertSee('Payable by')
             ->assertSee('Example Customer SARL')->assertSee('1201 Genève')
             ->assertDontSee('Download Signed PDF')
@@ -95,6 +95,10 @@ final class M17InvoiceIssuanceTest extends TestCase
         $html=view('public.payment-qr',$variables)->render();
         $this->assertSame(2,substr_count($html,'class="swiss-empty-payer"'));
         $this->assertStringNotContainsString('Download QR-bill',$html);
+        $withLink=view('public.payment-qr',$variables+['paymentSlipUrl'=>'/test-payment-slip'])->render();
+        $this->assertStringContainsString('Download QR-bill',$withLink);
+        $this->assertStringContainsString('href="/test-payment-slip"',$withLink);
+        $this->assertStringNotContainsString('Use this on-screen code',$withLink);
         $this->assertStringNotContainsString('Use this on-screen code',$html);
         $this->assertStringContainsString('Receipt',$html);
         $this->assertStringContainsString('Payment part',$html);
