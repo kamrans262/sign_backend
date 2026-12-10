@@ -27,13 +27,14 @@ final class SwissPaymentQr
 
     public static function withReference(?array $payment,string $type,int $id): ?array
     {
-        if($payment && self::isQrIban($payment['iban']??''))$payment['paymentReference']=self::reference($type,$id);
+        if($payment && ($payment['country']??null)!=='PK' && self::isQrIban($payment['iban']??''))$payment['paymentReference']=self::reference($type,$id);
         return $payment;
     }
 
     public static function withDebtor(?array $payment,string $name,string $address,string $country): ?array
     {
         if(!$payment)return null;
+        if(($payment['country']??null)==='PK')return $payment;
         unset($payment['debtor']);
         $name=trim($name);
         $parts=CompanyQrBilling::structuredAddress($address,$country);

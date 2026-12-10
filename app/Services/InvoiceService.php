@@ -480,6 +480,8 @@ final class InvoiceService
             if($id===null){
                 $qrSettings=\App\Support\CompanyQrBilling::read((int)$company->id);
                 $payment=\App\Support\CompanyQrBilling::payment($qrSettings);
+                // CHF-only invoice accounting cannot request a PKR payment.
+                if(($payment['country']??null)==='PK')$payment=null;
                 $value['iban']=$payment['iban']??null;
                 $value['payment_details']=$payment===null?null:json_encode($payment,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
                 $invoiceNumber=app(CompanyDocumentNumberService::class)

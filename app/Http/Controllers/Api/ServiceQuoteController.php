@@ -131,15 +131,15 @@ class ServiceQuoteController extends Controller
             'expected_revision' => ['sometimes','integer','min:1'],
             'quote_date' => ['required','date_format:Y-m-d'],
             'valid_until' => ['nullable','date_format:Y-m-d','after_or_equal:quote_date'],
-            'currency' => ['required', Rule::in(['CHF','EUR','GBP','USD'])],
+            'currency' => ['required', Rule::in(['CHF','EUR','GBP','USD','PKR'])],
             'vat_basis_points' => ['required','integer','between:0,10000'],
             'vat_confirmed' => ['sometimes','boolean'],
             'deposit_basis_points' => ['required','integer','between:0,10000'],
             'deposit_fixed_minor' => ['sometimes','nullable','integer','between:0,100000000000000'],
             'terms' => ['nullable','string','max:20000'],
             'source_method' => ['nullable',Rule::in(['text','voice','handwrittenPhoto','manual'])],
-            'payment_details' => ['nullable','array:iban,accountHolder,street,buildingNumber,postalCode,city,country,paymentReference'],
-            'payment_details.*' => ['nullable','string','max:255'],
+            'payment_details' => ['nullable','array:iban,accountHolder,street,buildingNumber,postalCode,city,country,paymentReference,raastPayload'],
+            'payment_details.*' => ['nullable','string','max:512'],
             'items' => ['required','array','min:1','max:25'],
             'items.*.title' => ['required','string','max:255'],
             'items.*.description' => ['nullable','string','max:5000'],
@@ -244,6 +244,7 @@ class ServiceQuoteController extends Controller
             $settings=\App\Support\CompanyQrBilling::read((int)$company->id);
             if($quote===null){
                 $data['payment_details']=\App\Support\CompanyQrBilling::payment($settings);
+                if(($data['payment_details']['country']??null)==='PK' && $data['currency']!=='PKR')$data['payment_details']=null;
             }else{
                 // Do not replace any historical payment account with live settings.
                 unset($data['payment_details']);
@@ -617,6 +618,8 @@ class ServiceQuoteController extends Controller
         $item=ServiceQuote::query()->with('company')->findOrFail($quote);
         abort_unless(in_array($item->status,['approved','sent'],true) && $item->company?->status==='active'
             && (string)$request->query('v')===(string)$item->link_version,404);
+        $raast=\App\Support\PakistanPaymentQr::payload($item->payment_details,$item->currency,(int)$item->deposit_minor);
+        if($raast!==null)return \App\Support\PakistanPaymentQr::paymentPdfResponse($raast,(int)$item->deposit_minor,$item->custom_quote_number?:$item->reference_number);
         return \App\Support\SwissPaymentQr::paymentPdfResponse(\App\Support\SwissPaymentQr::payload(
             $item->payment_details,$item->currency,(int)$item->deposit_minor,$item->custom_quote_number?:$item->reference_number));
     }

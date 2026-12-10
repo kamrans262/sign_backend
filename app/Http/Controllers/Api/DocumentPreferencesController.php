@@ -41,7 +41,7 @@ final class DocumentPreferencesController
             'vat_basis_points' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10000'],
             'texts' => ['sometimes', 'array:'.implode(',', self::TEXT_KEYS)],
             'texts.*' => ['nullable', 'string', 'max:6000'],
-            'qr_billing'=>['sometimes','array:enabled,iban,accountHolder,street,buildingNumber,postalCode,city,country'],
+            'qr_billing'=>['sometimes','array:enabled,iban,accountHolder,street,buildingNumber,postalCode,city,country,raastPayload'],
             'qr_billing.enabled'=>['required_with:qr_billing','boolean'],
             'qr_billing.iban'=>['nullable','string','max:48'],
             'qr_billing.accountHolder'=>['nullable','string','max:70'],
@@ -50,6 +50,7 @@ final class DocumentPreferencesController
             'qr_billing.postalCode'=>['nullable','string','max:16'],
             'qr_billing.city'=>['nullable','string','max:35'],
             'qr_billing.country'=>['nullable','string','size:2'],
+            'qr_billing.raastPayload'=>['nullable','string','max:512'],
         ]);
         DB::transaction(function () use ($company, $request, $data): void {
             $locked = \App\Models\Company::whereKey($company->id)->lockForUpdate()->firstOrFail();
@@ -79,7 +80,7 @@ final class DocumentPreferencesController
             if($qr!==null){
                 $old=json_decode($current?->qr_billing??'null',true);
                 if($old!==$qr)\App\Support\AuditLogger::record('company.qr_billing.updated',$request->user(),$locked,$locked,
-                    ['enabled'=>$qr['enabled'],'account_changed'=>($old['iban']??null)!==$qr['iban']],$request);
+                    ['enabled'=>$qr['enabled'],'account_changed'=>($old['iban']??null)!==$qr['iban'] || ($old['raastPayload']??null)!==($qr['raastPayload']??null)],$request);
             }
         });
         return $this->show($request);

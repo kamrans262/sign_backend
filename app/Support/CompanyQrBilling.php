@@ -35,7 +35,7 @@ final class CompanyQrBilling
     }
     public static function defaults($company): array
     {
-        $country=in_array($company->country_iso_code,['CH','LI'],true)?$company->country_iso_code:'CH';
+        $country=in_array($company->country_iso_code,['CH','LI','PK'],true)?$company->country_iso_code:'CH';
         $address=self::structuredAddress((string)($company->address??''),(string)$company->country_iso_code);
         return ['enabled'=>false,'iban'=>$company->iban??'','accountHolder'=>$company->name??'']+
             ($address??['street'=>'','buildingNumber'=>'','postalCode'=>'','city'=>'','country'=>$country]);
@@ -57,6 +57,17 @@ final class CompanyQrBilling
         }
         $out['iban']=strtoupper(preg_replace('/\s+/u','',$out['iban']));
         $out['country']=strtoupper($out['country']);
+        if($out['country']==='PK'){
+            $out['raastPayload']=trim((string)($data['raastPayload']??''));
+            // Pakistan merchant QR comes from the bank; never use an unrelated IBAN or address.
+            foreach(['iban','street','buildingNumber','postalCode','city','accountHolder'] as $key)$out[$key]='';
+            if(!$out['enabled'])return $out;
+            $fields=PakistanPaymentQr::fields($out['raastPayload']);
+            if($fields===null)throw ValidationException::withMessages(['qr_billing.raastPayload'=>'Use a valid, bank-issued, amount-free static Raast merchant QR.']);
+            $out['accountHolder']=$fields['59'];
+            $out['city']=$fields['60'];
+            return $out;
+        }
         if(!$out['enabled'])return $out;
         $iban=$out['iban'];
         $valid=preg_match('/^(CH|LI)[0-9]{2}[0-9]{5}[A-Z0-9]{12}$/D',$iban);
