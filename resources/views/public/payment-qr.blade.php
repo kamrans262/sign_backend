@@ -80,11 +80,5 @@
       </div>
     </div>
   </div>
-  <div class="swiss-payment-actions">
-    <p>{{ \App\Support\PublicPageText::tr('Use this on-screen code for electronic banking only. For paper payment, download the full QR-bill and print at actual size.') }}</p>
-    @if(!empty($paymentSlipUrl))
-      <a href="{{ $paymentSlipUrl }}">{{ \App\Support\PublicPageText::tr('Download QR-bill') }}</a>
-    @endif
-  </div>
 </section>
 @endif

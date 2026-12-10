@@ -54,6 +54,17 @@ final class SwissPaymentQrTest extends TestCase
         $this->assertSame(2,$pdf->PageNo());
     }
 
+    public function test_legacy_frozen_debtor_is_recovered_without_guessing_or_overwriting(): void
+    {
+        $p=['iban'=>'CH9300762011623852957','accountHolder'=>'Example Company','street'=>'Example Street','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];
+        $complete=SwissPaymentQr::withFrozenDebtor($p,'Example Customer','Rue de Lausanne 25, 1201 Genève, CH');
+        $rows=explode("\n",SwissPaymentQr::payload($complete,'CHF',34916,'INV-011'));
+        $this->assertSame(['S','Example Customer','Rue de Lausanne','25','1201','Genève','CH'],array_slice($rows,20,7));
+        $this->assertSame($complete,SwissPaymentQr::withFrozenDebtor($complete,'Different Customer','Other Street 1, 1202 Geneva, CH'));
+        $this->assertSame($p,SwissPaymentQr::withFrozenDebtor($p,'Example Customer','Addenda address 1234'));
+        $this->assertNull(SwissPaymentQr::withFrozenDebtor(null,'Example Customer','Rue de Lausanne 25, 1201 Genève, CH'));
+    }
+
     public function test_qr_iban_requires_valid_unique_reference_and_chf(): void
     {
         $p=['iban'=>'CH4431999123000889012','accountHolder'=>'Example Company','street'=>'Example Street','buildingNumber'=>'1','postalCode'=>'1200','city'=>'Geneva','country'=>'CH'];

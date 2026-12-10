@@ -44,6 +44,14 @@ final class SwissPaymentQr
         return $payment;
     }
 
+    /** Recover a missing legacy debtor only from the document's frozen billing
+     * fields. Do not look up mutable client data or infer a country from IBAN. */
+    public static function withFrozenDebtor(?array $payment,string $name,string $address,string $country=''): ?array
+    {
+        if(!$payment || !empty($payment['debtor']) || ($payment['country']??null)==='PK')return $payment;
+        return self::withDebtor($payment,$name,$address,$country);
+    }
+
     public static function payload(?array $payment,string $currency,int $minor,string $documentNumber): ?string
     {
         if(!$payment || ($payment['country']??null)==='PK' || $minor<=0 || $minor>99999999999 || !in_array($currency,['CHF','EUR'],true))return null;

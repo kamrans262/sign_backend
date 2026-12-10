@@ -81,7 +81,8 @@ final class InvoiceDocumentService
             'billing_address'=>$record['billing_address'],
             'invoice_date'=>$record['invoice_date'],'due_date'=>$record['due_date'],
             'currency'=>'CHF','iban'=>$record['iban'],
-            'payment_details'=>$record['payment_details']??null,
+            'payment_details'=>\App\Support\SwissPaymentQr::withFrozenDebtor($record['payment_details']??null,
+                (string)($record['client_name']??''),(string)($record['billing_address']??'')),
             'vat_basis_points'=>(int)$record['vat_basis_points'],
             'subtotal_minor'=>$subtotal,'vat_minor'=>(int)$record['vat_minor'],
             'total_minor'=>(int)$record['total_minor'],
@@ -543,7 +544,8 @@ final class InvoiceDocumentService
             'total_minor','deposit_paid_minor','received_minor','amount_due_at_issue_minor',
             'terms','notes','job','job_reference',
         ]));
-        $details['payment_details']=$s['payment_details']??null;
+        $details['payment_details']=\App\Support\SwissPaymentQr::withFrozenDebtor($s['payment_details']??null,
+            (string)($s['client_name']??''),(string)($s['billing_address']??''));
         // The signed and issued PDF remain immutable. Online payment uses the
         // current ledger balance to avoid requesting a previously paid amount.
         $current=$this->invoices->payload($this->invoices->find((int)$issue->company_id,(int)$issue->service_invoice_id));
@@ -567,7 +569,9 @@ final class InvoiceDocumentService
         $snapshot=$this->verifiedSnapshot($issue);
         $current=$this->invoices->payload($this->invoices->find((int)$issue->company_id,(int)$issue->service_invoice_id));
         return \App\Support\SwissPaymentQr::paymentPdfResponse(\App\Support\SwissPaymentQr::payload(
-            $snapshot['payment_details']??null,$snapshot['currency'],(int)$current['amount_due_minor'],$snapshot['number']));
+            \App\Support\SwissPaymentQr::withFrozenDebtor($snapshot['payment_details']??null,
+                (string)($snapshot['client_name']??''),(string)($snapshot['billing_address']??'')),
+            $snapshot['currency'],(int)$current['amount_due_minor'],$snapshot['number']));
     }
 
     public function customerPhoto(string $token,int $attachment): array

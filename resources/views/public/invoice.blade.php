@@ -16,7 +16,6 @@
     .invoice-pdf-link { display:inline-flex; justify-content:center; align-items:center; min-height:44px; padding:10px 18px; border:1px solid var(--primary); border-radius:10px; color:var(--primary); background:#fff; text-decoration:none; font-weight:600; }
     .invoice-pdf-link:focus-visible,.s2d-terms-link:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
     .invoice-pdf-actions { padding:20px; }
-    .invoice-signed { margin-top:20px; }
     .invoice-signature-fields { padding-top:20px; }
     .invoice-signature-value { height:80px; display:flex; align-items:flex-end; padding-bottom:8px; color:var(--ink); font-size:13px; overflow-wrap:anywhere; }
     .invoice-signature-value img { display:block; max-width:100%; max-height:72px; object-fit:contain; object-position:left bottom; }
@@ -122,20 +121,15 @@
   @if(!empty($details['notes']))
   <section class="terms-section"><h2>{{ \App\Support\PublicPageText::tr('Notes') }}</h2><p>{{ $details['notes'] }}</p></section>
   @endif
+  @include('public.payment-qr',['payment'=>$details['payment_details']??null,'paymentMinor'=>$details['current_amount_due_minor'],'paymentCurrency'=>$details['currency'],'paymentNumber'=>$details['number'],'paymentSlipUrl'=>route('invoices.customer.payment',['token'=>$token,'lang'=>\App\Support\AppLocale::current()])])
+  @if(empty($details['customer_signed_at']))
+    @if($errors->any())<p role="alert" style="color:#a11">{{ \App\Support\PublicPageText::tr('Please check the signature and acceptance before confirming.') }}</p>@endif
+    @include('public.signing-form',['invoiceSigning'=>true])
+  @endif
   <section class="terms-section" id="invoice-terms">
     <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
     <p>{{ trim((string)$details['terms'])==='' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $details['terms'] }}</p>
   </section>
-  @include('public.payment-qr',['payment'=>$details['payment_details']??null,'paymentMinor'=>$details['current_amount_due_minor'],'paymentCurrency'=>$details['currency'],'paymentNumber'=>$details['number'],'paymentSlipUrl'=>route('invoices.customer.payment',['token'=>$token,'lang'=>\App\Support\AppLocale::current()])])
-  @if($details['customer_signed_at'])
-  <section class="payment-card invoice-signed">
-    <h2 class="section-title">{{ \App\Support\PublicPageText::tr('Invoice Signed') }}</h2>
-    <p>{{ $details['client_name'] }}</p>
-  </section>
-  @else
-    @if($errors->any())<p role="alert" style="color:#a11">{{ \App\Support\PublicPageText::tr('Please check the signature and acceptance before confirming.') }}</p>@endif
-    @include('public.signing-form',['invoiceSigning'=>true])
-  @endif
 </main>
 </body>
 </html>
