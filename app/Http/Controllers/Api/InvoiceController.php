@@ -136,7 +136,7 @@ final class InvoiceController extends Controller
     public function document(Request $request,int $invoice): JsonResponse
     {
         return $this->json(['document'=>$this->documents->document(
-            $this->company($request)->id,$invoice)]);
+            $this->company($request)->id,$invoice,$request->boolean('allow_unissued'))]);
     }
 
     public function reviewPdf(Request $request,int $invoice)

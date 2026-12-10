@@ -49,6 +49,18 @@ final class M17InvoiceIssuanceTest extends TestCase
         return [$owner,$company,$id];
     }
 
+    public function test_unissued_document_lookup_is_explicit_and_not_a_missing_invoice(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice(true);
+        $url='/api/v1/invoices/'.$id;
+        $this->getJson($url.'/document?allow_unissued=1')->assertOk()->assertJsonPath('data.document',null);
+        $this->getJson($url.'/document')->assertNotFound();
+        $this->getJson('/api/v1/invoices/99999999/document?allow_unissued=1')->assertNotFound();
+        $issue=$this->postJson($url.'/issue',['confirm'=>true])->assertOk()->json('data.document');
+        $this->getJson($url.'/document?allow_unissued=1')->assertOk()->assertJsonPath('data.document.sha256',$issue['sha256']);
+    }
+
     public function test_send_bill_only_requires_valid_qr_and_preserves_invoice_state(): void
     {
         Storage::fake('local');

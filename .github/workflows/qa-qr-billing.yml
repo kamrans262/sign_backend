@@ -23,7 +23,7 @@ jobs:
           php artisan view:cache
           php artisan tinker --execute='echo app("blade.compiler")->getCompiledPath(resource_path("views/public/payment-qr.blade.php"));' > /tmp/s2d-blade-path
           php -l "$(cat /tmp/s2d-blade-path)"
-      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr php artisan test --filter='FinancialDocumentTypographyTest|SwissPaymentQrTest|PakistanPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part|test_qr_billing_customer_payment_view_leaves_unverified_payer_blank|test_shared_official_quote_pdf_is_revision_bound_and_frozen_exactly|test_send_bill_only_requires_valid_qr_and_preserves_invoice_state'
+      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr php artisan test --filter='FinancialDocumentTypographyTest|SwissPaymentQrTest|PakistanPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part|test_qr_billing_customer_payment_view_leaves_unverified_payer_blank|test_shared_official_quote_pdf_is_revision_bound_and_frozen_exactly|test_send_bill_only_requires_valid_qr_and_preserves_invoice_state|test_unissued_document_lookup_is_explicit_and_not_a_missing_invoice'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

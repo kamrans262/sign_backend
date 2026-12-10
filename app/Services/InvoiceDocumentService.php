@@ -204,9 +204,18 @@ final class InvoiceDocumentService
             'filename'=>'Sign2Digital_Invoice_'.$row->service_invoice_id.'.pdf'];
     }
 
-    public function document(int $company,int $invoice): array
+    public function document(int $company,int $invoice,bool $allowUnissued=false): ?array
     {
-        return $this->issuePayload($this->issueRow($company,$invoice));
+        if(!$allowUnissued)return $this->issuePayload($this->issueRow($company,$invoice));
+        // A valid, approved invoice may not yet have an issued PDF. Distinguish
+        // that normal state from a missing invoice, forbidden tenant or invalid snapshot.
+        $row=$this->invoices->find($company,$invoice);
+        abort_unless(in_array($row->status,['approved','sent'],true),409,'Invoice has not been approved.');
+        $issue=DB::table('service_invoice_issues')->where('company_id',$company)
+            ->where('service_invoice_id',$invoice)->where('revision',$row->revision)->first();
+        if(!$issue)return null;
+        $this->verifiedSnapshot($issue);
+        return $this->issuePayload($issue);
     }
 
     private function bytes(object $issue): string
