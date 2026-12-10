@@ -18,7 +18,12 @@ jobs:
           coverage: none
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
-      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr php artisan test --filter='SwissPaymentQrTest|PakistanPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part'
+      - name: Compile and lint the customer payment template
+        run: |
+          php artisan view:cache
+          php artisan tinker --execute='echo app("blade.compiler")->getCompiledPath(resource_path("views/public/payment-qr.blade.php"));' > /tmp/s2d-blade-path
+          php -l "$(cat /tmp/s2d-blade-path)"
+      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr php artisan test --filter='SwissPaymentQrTest|PakistanPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part|test_qr_billing_customer_payment_view_leaves_unverified_payer_blank'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
