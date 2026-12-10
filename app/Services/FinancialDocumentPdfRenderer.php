@@ -20,6 +20,9 @@ final class FinancialDocumentPdfRenderer
         $lang=\App\Support\AppLocale::normalize($s['locale']??'en');
         $t=static fn(string $source):string => self::label(\App\Support\AppLocale::text($source,$lang));
         $isQuote=($s['document_kind']??'invoice')==='quote';
+        $themeId=\App\Support\CompanyPdfStyle::normalize($s['pdf_style']??null);
+        $theme=\App\Support\CompanyPdfStyle::palette($themeId);
+        $custom=$themeId!=='default';
         $title=$isQuote?'Quote':'Invoice';
         $currency=(string)$s['currency'];
         $money=static fn(int $minor):string=>$currency.' '.number_format($minor/100,2,'.',',');
@@ -48,14 +51,22 @@ final class FinancialDocumentPdfRenderer
 
         // Sign2Digital quotation palette: primary #166282, ink #122536,
         // placeholder #8A9AA8 and light border #E4EAF0.
-        $ink=FinancialDocumentPdfStyle::INK;
-        $grey=FinancialDocumentPdfStyle::GREY;
-        $blue=FinancialDocumentPdfStyle::BLUE;
+        $ink=$theme['ink'];
+        $grey=$theme['muted'];
+        $blue=$theme['accent'];
+        if($custom){
+            // Keep the brand logo on white. Decorations stay outside all text,
+            // signature and official payment-slip areas.
+            $pdf->SetFillColor(...$blue);
+            if($themeId==='modern')$pdf->Rect($pageInset,$pageInset,$cardWidth,2.2,'F');
+            elseif($themeId==='minimal')$pdf->Rect($pageInset,$pageInset,1.1,20,'F');
+            else {$pdf->Rect($pageInset,$pageInset,$cardWidth,1.3,'F');$pdf->Rect($pageInset,$pageInset+2.2,$cardWidth,.45,'F');}
+        }
         $pdf->SetDrawColor(228,234,240);
         $pdf->SetLineWidth(.3);
 
-        FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TITLE,true);
-        $pdf->SetTextColor(...$ink);
+        FinancialDocumentPdfStyle::font($pdf,$custom?($themeId==='executive'?24:22):FinancialDocumentPdfStyle::TITLE,true);
+        $pdf->SetTextColor(...($custom?$blue:$ink));
         $logo=public_path('admin-assets/logo.png');
         if(is_file($logo)) {
             // Same PNG and 132x43pt box as Flutter's Quote PDF.
@@ -128,17 +139,23 @@ final class FinancialDocumentPdfRenderer
         $headerBottom=max($billEnd,$metaY)+($compact?($isQuote?2:5):8.4667);
         $pdf->SetDrawColor(228,234,240);
         $pdf->SetLineWidth(.247);
-        $pdf->quotationCard($pageInset,$pageInset,$cardWidth,
-            $headerBottom-$pageInset);
+        if(!$custom)$pdf->quotationCard($pageInset,$pageInset,$cardWidth,$headerBottom-$pageInset);
+        elseif($themeId==='modern'){
+            $pdf->SetDrawColor(...$theme['rule']);
+            $pdf->Rect($pageInset,$pageInset,$cardWidth,$headerBottom-$pageInset);
+        }else{
+            $pdf->SetDrawColor(...$blue);$pdf->SetLineWidth($themeId==='executive'?.55:.3);
+            $pdf->Line($pageInset,$headerBottom,$cardRight,$headerBottom);
+        }
         $pdf->SetY($headerBottom+($compact?($isQuote?2:5):4.2333));
 
         // Quotation 4:1:2.2:2.2 table proportions across 38pt margins.
         $tableWidths=[$cardWidth*18/42,$cardWidth*4/42,$cardWidth*10/42,$cardWidth*10/42];
-        $tableHeader=function()use($pdf,$blue,$pageInset,$tableWidths,$t,$compact):void {
+        $tableHeader=function()use($pdf,$blue,$pageInset,$tableWidths,$t,$compact,$theme,$custom):void {
             $pdf->SetX($pageInset);
-            $pdf->SetFillColor(...$blue);
-            $pdf->SetTextColor(255,255,255);
-            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER);
+            $pdf->SetFillColor(...$theme['header']);
+            $pdf->SetTextColor(...$theme['headerText']);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_HEADER,$custom);
             $pdf->Cell($tableWidths[0],$compact?7:10,$t('Description'),0,0,'L',true);
             $pdf->Cell($tableWidths[1],$compact?7:10,$t('Qty'),0,0,'C',true);
             $pdf->Cell($tableWidths[2],$compact?7:10,$t('Unit Price'),0,0,'R',true);
@@ -147,7 +164,7 @@ final class FinancialDocumentPdfRenderer
         $tableHeader();
         $pdf->SetTextColor(...$ink);
         FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_BODY);
-        foreach($s['items'] as $item) {
+        foreach($s['items'] as $rowIndex=>$item) {
             $pdf->SetTextColor(...$ink);
             FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::TABLE_BODY);
             $description=self::label((string)$item['description'],max(1000,mb_strlen((string)$item['description'])));
@@ -156,6 +173,12 @@ final class FinancialDocumentPdfRenderer
             if($pdf->GetY()+$height>270){$pdf->AddPage();$tableHeader();}
             $pdf->SetX($pageInset);
             $x=$pdf->GetX();$y=$pdf->GetY();
+            if($custom){
+                $pdf->SetDrawColor(...$theme['rule']);
+                if($themeId!=='minimal' && $rowIndex%2===0){
+                    $pdf->SetFillColor(...$theme['pale']);$pdf->Rect($pageInset,$y,$cardWidth,$height,'F');
+                }
+            }
             $pdf->Cell($tableWidths[0],$height,'','B');
             $pdf->SetXY($x+2,$y+($compact?1:2));
             foreach($lines as $line){
@@ -189,7 +212,8 @@ final class FinancialDocumentPdfRenderer
         foreach($lines as $name=>$value) {
             $isTotal=in_array($name,['Total','Amount Due'],true);
             $displayName=str_starts_with($name,'VAT (')?$t('VAT').substr($name,3):(str_starts_with($name,'Deposit due (')?$t('Deposit due').substr($name,11):$t($name));
-            FinancialDocumentPdfStyle::totalRow($pdf,$displayName,$value,$isTotal,$compact?($isQuote?5.2:6):9);
+            FinancialDocumentPdfStyle::totalRow($pdf,$displayName,$value,$isTotal,$compact?($isQuote?5.2:6):9,
+                $custom?($theme+['totalFill'=>$themeId==='minimal'?$theme['pale']:($themeId==='executive'?$theme['ink']:$blue),'totalText'=>$themeId==='minimal'?$theme['ink']:[255,255,255]]):null);
         }
 
         // Reserve signature ink and date above the payment strip, keeping
@@ -205,6 +229,18 @@ final class FinancialDocumentPdfRenderer
         $pdf->SetSubject(sprintf('S2D-SIG-V1:%d:%.3f:%.3f:%.3f:%.3f',$pdf->PageNo(),$x,$y,$dateX,$w));
         $pdf->SetY($y+5);
 
+        $heading=static function(string $title)use($pdf,$pageInset,$cardWidth,$themeId,$theme,$custom):void {
+            if(!$custom){FinancialDocumentPdfStyle::heading($pdf,$title,$pageInset,$cardWidth);return;}
+            $y=$pdf->GetY();
+            $pdf->SetFillColor(...$theme['accent']);
+            if($themeId==='modern')$pdf->Rect($pageInset,$y+1,1.3,5,'F');
+            elseif($themeId==='executive')$pdf->Rect($pageInset,$y+6,$cardWidth,.3,'F');
+            $pdf->SetXY($pageInset+($themeId==='modern'?3:0),$y);
+            $pdf->SetTextColor(...$theme['accent']);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::SECTION,true);
+            $pdf->Cell($cardWidth-($themeId==='modern'?3:0),7,$title,0,1);
+        };
+
         // Photos follow the signature, in three columns as on the customer page.
         $photos=$s['photos']??[];
         if($photos!==[]){
@@ -212,13 +248,13 @@ final class FinancialDocumentPdfRenderer
             $sectionStart(7+$headingGap+33.51);
             $pdf->SetX($cardInset);
             $pdf->SetTextColor(...$ink);
-            FinancialDocumentPdfStyle::heading($pdf,$t('Attached Photos'),$pageInset,$cardWidth);
+            $heading($t('Attached Photos'));
             if($headingGap>0)$pdf->Ln($headingGap);
             $gap=$isQuote?2.82:4; $width=($cardWidth-14.1111-2*$gap)/3; $height=33.51;
             foreach(array_chunk($photos,3) as $row){
                 if($pdf->GetY()+$height>$pdf->GetPageHeight()-$pageInset){
                     $pdf->AddPage();
-                    FinancialDocumentPdfStyle::heading($pdf,$t('Attached Photos'),$pageInset,$cardWidth);
+                    $heading($t('Attached Photos'));
                     if($headingGap>0)$pdf->Ln($headingGap);
                 }
                 $y=$pdf->GetY();
@@ -245,7 +281,7 @@ final class FinancialDocumentPdfRenderer
         if($s['notes']) {
             $sectionStart(7+$headingGap+10);
             $pdf->SetTextColor(...$ink);
-            FinancialDocumentPdfStyle::heading($pdf,$t('Notes'),$pageInset,$cardWidth);
+            $heading($t('Notes'));
             if($headingGap>0)$pdf->Ln($headingGap);
             $pdf->SetX($pageInset);
             $pdf->SetTextColor(...$ink);
@@ -270,7 +306,7 @@ final class FinancialDocumentPdfRenderer
         {
             $sectionStart(7+$headingGap+10);
             $pdf->SetTextColor(...$ink);
-            FinancialDocumentPdfStyle::heading($pdf,$t('General Terms & Conditions'),$pageInset,$cardWidth);
+            $heading($t('General Terms & Conditions'));
             if($headingGap>0)$pdf->Ln($headingGap);
             $pdf->SetX($pageInset);
             $pdf->SetTextColor(...$ink);

@@ -73,6 +73,7 @@ final class InvoiceDocumentService
             'version'=>1,'company_id'=>(int)$company->id,
             'company_name'=>$company->name,'company_address'=>$company->address??'',
             'locale'=>$locale,
+            'pdf_style'=>\App\Support\CompanyPdfStyle::read((int)$company->id),
             'company_vat'=>$company->vat_number??'',
             'invoice_id'=>(int)$invoice->id,'revision'=>(int)$invoice->revision,
             'number'=>$record['number'],'type'=>$record['type'],

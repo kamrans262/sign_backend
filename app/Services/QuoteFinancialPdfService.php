@@ -37,6 +37,7 @@ final class QuoteFinancialPdfService
             'client_email'=>$quote->client_email??'','client_phone'=>$quote->client_phone??'',
             'invoice_date'=>$quote->quote_date->format('Y-m-d'),'due_date'=>$quote->valid_until?->format('Y-m-d'),
             'currency'=>$quote->currency,'locale'=>$locale,'payment_details'=>$payment,
+            'pdf_style'=>\App\Support\CompanyPdfStyle::read((int)$company->id),
             'subtotal_minor'=>(int)$quote->subtotal_minor,'vat_minor'=>(int)$quote->vat_minor,'total_minor'=>(int)$quote->total_minor,
             'vat_basis_points'=>(int)$quote->vat_basis_points,'deposit_minor'=>(int)$quote->deposit_minor,
             'deposit_fixed_minor'=>$quote->deposit_fixed_minor,'deposit_basis_points'=>(int)$quote->deposit_basis_points,

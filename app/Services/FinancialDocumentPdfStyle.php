@@ -34,7 +34,7 @@ final class FinancialDocumentPdfStyle
         $pdf->Cell($width,7,$encoded,0,1);
     }
 
-    public static function totalRow(\FPDF $pdf,string $label,string $value,bool $total,float $height=7): void
+    public static function totalRow(\FPDF $pdf,string $label,string $value,bool $total,float $height=7,?array $theme=null): void
     {
         // Use the same right cell edge and FPDF internal padding as the item Total column.
         $right=self::MARGIN+self::WIDTH;
@@ -53,16 +53,16 @@ final class FinancialDocumentPdfStyle
         if($pdf->GetY()+$height>$pdf->GetPageHeight()-self::MARGIN)$pdf->AddPage();
         $y=$pdf->GetY();
         if($total){
-            $pdf->SetFillColor(...self::BLUE);
+            $pdf->SetFillColor(...($theme['totalFill']??self::BLUE));
             $pdf->Rect($right-85,$y,85,$height,'F');
         }
-        $pdf->SetTextColor(...($total?[255,255,255]:self::GREY));
+        $pdf->SetTextColor(...($total?($theme['totalText']??[255,255,255]):($theme['muted']??self::GREY)));
         foreach($lines as $i=>$part){
             $pdf->SetXY($right-85,$y+($height-count($lines)*4.4)/2+$i*4.4);
             $pdf->Cell(48,4.4,$part,0,0,'R');
         }
         $pdf->SetXY($right-37,$y);
-        $pdf->SetTextColor(...($total?[255,255,255]:self::INK));
+        $pdf->SetTextColor(...($total?($theme['totalText']??[255,255,255]):($theme['ink']??self::INK)));
         $pdf->Cell(37,$height,$value,0,1,'R');
     }
 }
