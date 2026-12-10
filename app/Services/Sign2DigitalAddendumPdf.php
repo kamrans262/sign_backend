@@ -20,8 +20,8 @@ final class Sign2DigitalAddendumPdf extends Fpdi
     private const INK = FinancialDocumentPdfStyle::INK;       // #122536
     private const GREY = FinancialDocumentPdfStyle::GREY;   // #8A9AA8
     private const RULE = FinancialDocumentPdfStyle::RULE;   // #E4EAF0
-    private const LEFT = 13.4;              // 38 pt
-    private const WIDTH = 183.2;
+    private const LEFT = FinancialDocumentPdfStyle::MARGIN;              // 38 pt
+    private const WIDTH = FinancialDocumentPdfStyle::WIDTH;
     private const INNER = 20.5;
     private string $language = 'en';
 
@@ -183,7 +183,7 @@ final class Sign2DigitalAddendumPdf extends Fpdi
         $this->ensureSpace(25);
         $x = self::LEFT;
         $y = $this->GetY();
-        $widths = [78.5, 19.0, 42.85, 42.85];
+        $widths = [78.5, 19.0, 42.85, self::WIDTH-78.5-19.0-42.85];
         $this->SetFillColor(...self::BLUE);
         $this->Rect($x, $y, self::WIDTH, 11, 'F');
         $this->SetTextColor(255, 255, 255);
@@ -252,7 +252,7 @@ final class Sign2DigitalAddendumPdf extends Fpdi
                     ? '-' : self::money((int) $row['unit_price_minor'], $currency);
                 $this->Cell(42.85, 6, $unitPrice, 0, 0, 'C');
                 $this->ink();
-                $this->Cell(39.85, 6, self::money((int)$row['quantity'] * (int)$row['unit_price_minor'], $currency), 0, 0, 'R');
+                $this->Cell(self::WIDTH-78.5-19-42.85, 6, self::money((int)$row['quantity'] * (int)$row['unit_price_minor'], $currency), 0, 0, 'R');
             }
             $first = false;
             $this->SetY($y + $rowHeight);

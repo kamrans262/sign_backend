@@ -56,6 +56,7 @@
     .date-line + .date-line { margin-top: 9px; }
     .date-line strong { font-weight: 600; white-space: normal; text-align: right; }
     .date-line span { min-width: 0; color: var(--placeholder); line-height: 1.5; text-align: right; }
+    .document-card { --financial-amount-inset: 20px; }
     .item-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .item-table col:nth-child(1) { width: 42.857%; }
     .item-table col:nth-child(2) { width: 9.524%; }
@@ -66,9 +67,10 @@
     }
     .item-table th { background: var(--primary); color: #fff; padding-top: 10px; padding-bottom: 10px; }
     .item-table th:first-child, .item-table td:first-child { padding-left: 20px; text-align: left; }
-    .item-table th:last-child, .item-table td:last-child { padding-right: 20px; text-align: right; }
+    .item-table th:last-child, .item-table td:last-child { padding-right: var(--financial-amount-inset); text-align: right; }
     .item-table th:not(:first-child), .item-table td:not(:first-child) { text-align: center; }
-    .item-table th:last-child, .item-table td:last-child { text-align: right; }
+    .item-table th:nth-child(3), .item-table td:nth-child(3),
+    .item-table th:last-child, .item-table td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
     .item-table td { color: var(--placeholder); }
     .item-table td:first-child { color: var(--ink); font-size: 10px; }
     .item-table td + td, .item-table th + th { border-left: 1px solid var(--table-lines); }
@@ -79,10 +81,10 @@
     .summary-row {
       display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
       column-gap: 8px; align-items: start;
-      padding: 6px 16px 6px 8px; font-size: 12px; line-height: 1.5;
+      padding: 6px var(--financial-amount-inset) 6px 8px; font-size: 12px; line-height: 1.5;
     }
     .summary-row .summary-label { min-width: 0; color: var(--placeholder); text-align: right; }
-    .summary-row .summary-amount { min-width: 0; color: var(--ink); text-align: right; white-space: nowrap; }
+    .summary-row .summary-amount { min-width: 0; color: var(--ink); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .summary-row.grand-total { background: var(--primary); }
     .summary-row.grand-total .summary-label, .summary-row.grand-total .summary-amount { color: #fff; }
     .signature-fields { display: flex; gap: 20px; padding: 80px 20px 25px; }
@@ -114,7 +116,7 @@
     @media (max-width: 401px) {
       .item-table th, .item-table td { font-size: 10px; }
       .item-table th:first-child, .item-table td:first-child { padding-left: 8px; }
-      .item-table th:last-child, .item-table td:last-child { padding-right: 6px; }
+      .document-card { --financial-amount-inset: 6px; }
     }
     /* Screen rendition of the Swiss receipt and payment part. The
        downloadable bank-format PDF is still the authoritative paper slip. */

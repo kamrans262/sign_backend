@@ -40,6 +40,10 @@ jobs:
           python .github/scripts/verify_swiss_qr.py /tmp/s2d-qr/inline backend
           pdftotext /tmp/s2d-qr/invoice-inline.pdf /tmp/s2d-qr/inline/text.txt
           python -c "from pathlib import Path; s=Path('/tmp/s2d-qr/inline/text.txt').read_text(); assert s.index('Customer Signature') < s.index('Payment Details') < s.index('General Terms & Conditions'), s"
+      - name: Verify PDF monetary column alignment
+        run: |
+          pdftotext -bbox /tmp/s2d-qr/invoice-two-items.pdf /tmp/s2d-qr/amounts.html
+          python .github/scripts/verify_amount_alignment.py /tmp/s2d-qr/amounts.html
       - name: Retain synthetic QR verification artifacts
         if: always()
         uses: actions/upload-artifact@v4

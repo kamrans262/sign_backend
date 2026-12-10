@@ -28,7 +28,8 @@ final class FinancialDocumentPdfStyle
 
     public static function totalRow(\FPDF $pdf,string $label,string $value,bool $total,float $height=7): void
     {
-        $right=self::MARGIN+self::WIDTH-7.0555;
+        // Use the same right cell edge and FPDF internal padding as the item Total column.
+        $right=self::MARGIN+self::WIDTH;
         $size=$total?self::TOTAL:self::TABLE_BODY;
         self::font($pdf,$size,$total);
         $lines=[];
@@ -45,7 +46,7 @@ final class FinancialDocumentPdfStyle
         $y=$pdf->GetY();
         if($total){
             $pdf->SetFillColor(...self::BLUE);
-            $pdf->Rect($right-83,$y,86,$height,'F');
+            $pdf->Rect($right-80,$y,80,$height,'F');
         }
         $pdf->SetTextColor(...($total?[255,255,255]:self::GREY));
         foreach($lines as $i=>$part){
