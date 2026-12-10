@@ -16,7 +16,7 @@ final class M17InvoiceIssuanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function readyInvoice(): array
+    private function readyInvoice(bool $qrBilling=false): array
     {
         $owner=User::factory()->create(['is_active'=>true,'email_verified_at'=>now()]);
         $company=Company::create(['owner_user_id'=>$owner->id,'name'=>'Invoice Issue Works AG',
@@ -27,6 +27,12 @@ final class M17InvoiceIssuanceTest extends TestCase
             'source'=>'manual','address'=>'Rue de Genève 1']);
         Sanctum::actingAs($owner);
         $this->withHeader('X-Company-Id',(string)$company->id);
+        if($qrBilling){
+            DB::table('company_document_preferences')->insert(['company_id'=>$company->id,
+                'texts'=>'{}','qr_billing'=>json_encode(['enabled'=>true,'iban'=>'CH9300762011623852957',
+                    'accountHolder'=>'Invoice Issue Works AG','street'=>'Example Street','buildingNumber'=>'1',
+                    'postalCode'=>'1200','city'=>'Geneva','country'=>'CH'])]);
+        }
         $job=(int)$this->postJson('/api/v1/jobs',[
             'client_id'=>$client->id,'description'=>'Fitting new doors',
             'start_date'=>'2026-11-05','due_date'=>'2026-12-05',
@@ -41,6 +47,29 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->postJson('/api/v1/invoices/'.$id.'/approve',
             ['confirm'=>true,'lock_version'=>1])->assertOk();
         return [$owner,$company,$id];
+    }
+
+    public function test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice(true);
+        $url='/api/v1/invoices/'.$id;
+        $this->getJson($url)->assertOk()->assertJsonPath('data.invoice.payment_details.iban','CH9300762011623852957');
+        DB::table('company_document_preferences')->where('company_id',$company->id)
+            ->update(['qr_billing'=>json_encode(['enabled'=>false])]);
+        $first=$this->postJson($url.'/issue',['confirm'=>true])->assertOk()->json('data.document');
+        $issue=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
+        $snapshot=json_decode($issue->snapshot,true,512,JSON_THROW_ON_ERROR);
+        $this->assertSame('CH9300762011623852957',$snapshot['payment_details']['iban']);
+        $this->assertSame(25944,$snapshot['amount_due_at_issue_minor']);
+        $link=$this->postJson($url.'/customer-link')->assertOk()->json('data.secure_link');
+        $path=(string)parse_url($link,PHP_URL_PATH);
+        $this->get($path)->assertOk()->assertSee('data:image/svg+xml;base64,',false);
+        $pdf=$this->get($url.'/pdf')->assertOk()->baseResponse->getContent();
+        $this->assertSame($first['sha256'],hash('sha256',$pdf));
+        $this->assertStringStartsWith('%PDF-',$pdf);
+        $this->postJson($url.'/issue',['confirm'=>true])->assertOk()
+            ->assertJsonPath('data.document.sha256',$first['sha256']);
     }
 
     public function test_issue_is_server_authoritative_revision_bound_and_idempotent(): void

@@ -117,7 +117,7 @@
       <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr($details['customer_signed_at'] ? 'Download Signed PDF' : 'View official PDF') }}</a>
     </div>
   </section>
-  @include('public.payment-qr',['payment'=>$details['payment_details']??null,'paymentMinor'=>$details['amount_due_at_issue_minor'],'paymentCurrency'=>$details['currency'],'paymentNumber'=>$details['number']])
+  @include('public.payment-qr',['payment'=>$details['payment_details']??null,'paymentMinor'=>$details['current_amount_due_minor'],'paymentCurrency'=>$details['currency'],'paymentNumber'=>$details['number']])
   @if(!empty($details['notes']))
   <section class="terms-section"><h2>{{ \App\Support\PublicPageText::tr('Notes') }}</h2><p>{{ $details['notes'] }}</p></section>
   @endif

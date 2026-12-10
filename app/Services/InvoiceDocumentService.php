@@ -531,6 +531,10 @@ final class InvoiceDocumentService
             'terms','notes','job','job_reference',
         ]));
         $details['payment_details']=$s['payment_details']??null;
+        // The signed and issued PDF remain immutable. Online payment uses the
+        // current ledger balance to avoid requesting a previously paid amount.
+        $current=$this->invoices->payload($this->invoices->find((int)$issue->company_id,(int)$issue->service_invoice_id));
+        $details['current_amount_due_minor']=(int)$current['amount_due_minor'];
         $details['terms']=$s['terms']??'';
         $details['source_sha256']=$issue->pdf_sha256;
         $details['customer_signed_at']=$signed?->signed_at;
