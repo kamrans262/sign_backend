@@ -123,19 +123,22 @@
       margin-top:10px;border:1px solid #111;color:#000;background:#fff;
       font:400 12px/1.3 Arial,Helvetica,sans-serif;letter-spacing:0; }
     .swiss-payment-slip h3 { margin:0 0 12px;font-size:15px;font-weight:700; }
-    .swiss-receipt { min-width:0;display:flex;flex-direction:column;
+    .swiss-receipt { min-width:0;display:flex;flex-direction:column;position:relative;
       padding:12px;border-right:1px solid #111;font-size:10px; }
     .swiss-payment-main { display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);
       min-width:0;gap:12px;padding:12px; }
     .swiss-code-column,.swiss-payment-addresses { min-width:0; }
+    .swiss-code-column { display:flex;flex-direction:column; }
     .swiss-payment-code { display:block;width:100%;max-width:224px;height:auto;
       aspect-ratio:1;object-fit:contain;background:#fff; }
     .swiss-field { margin:0 0 8px;overflow-wrap:anywhere; }
     .swiss-field strong,.swiss-money strong { display:block;font-size:.85em;font-weight:700; }
-    .swiss-money { display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-variant-numeric:tabular-nums; }
+    /* Both money blocks share the same bottom inset, type metrics and
+       column spacing, independently of QR or address content height. */
+    .swiss-money { display:flex;gap:14px;flex-wrap:wrap;margin-top:auto;padding-top:12px;
+      margin-bottom:24px;font-size:12px;line-height:1.3;font-variant-numeric:tabular-nums; }
     .swiss-money span { display:block;white-space:nowrap; }
-    .swiss-receipt .swiss-money { margin-top:auto;padding-top:12px; }
-    .swiss-acceptance { margin-top:14px;text-align:right;font-size:9px;font-weight:700; }
+    .swiss-acceptance { position:absolute;right:12px;bottom:12px;text-align:right;font-size:9px;font-weight:700; }
     .swiss-empty-payer { min-height:52px;width:100%;margin-top:5px;
       background:linear-gradient(#111,#111) left top/12px 1px no-repeat,
         linear-gradient(#111,#111) left top/1px 12px no-repeat,
@@ -152,7 +155,7 @@
       .swiss-payment-slip { grid-template-columns:minmax(0,1fr); }
       .swiss-payment-main { grid-row:1;grid-template-columns:minmax(0,1fr); }
       .swiss-payment-code { width:224px;max-width:100%;margin:0 auto; }
-      .swiss-code-column .swiss-money { justify-content:center; }
+      .swiss-code-column .swiss-money { justify-content:center;margin-bottom:0; }
       .swiss-receipt { border-right:0;border-top:1px solid #111; }
     }
     @media print {
@@ -177,6 +180,7 @@
       .swiss-payment-actions { font-size:8px;margin-top:3px; }
       .swiss-payment-main { gap:6px;padding:8px; }
       .swiss-receipt { padding:8px; }
+      .swiss-acceptance { right:8px;bottom:8px; }
       .swiss-payment-slip h3 { margin-bottom:6px; }
       .swiss-field { margin-bottom:5px; }
       .swiss-payment-code { max-width:190px; }
