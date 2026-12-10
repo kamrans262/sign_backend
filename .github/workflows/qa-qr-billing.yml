@@ -18,7 +18,7 @@ jobs:
           coverage: none
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
-      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr php artisan test --filter='SwissPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part'
+      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr php artisan test --filter='SwissPaymentQrTest|PakistanPaymentQrTest|test_qr_billing_freezes_account_and_issued_pdf_and_renders_payment_part'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
