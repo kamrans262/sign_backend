@@ -147,7 +147,7 @@ final class InvoiceDocumentService
         $pdf->Cell($innerRight-125,6,self::label($s['number']),0,1,'R');
 
         $pdf->SetTextColor(...$ink);
-        $pdf->SetXY($cardInset,$compact?32:40);
+        $pdf->SetXY($cardInset,$compact?37:40);
         $pdf->SetFont('Arial','B',10);
         $pdf->MultiCell(88,6,self::label($s['company_name']));
         $pdf->SetFont('Arial','',9);
@@ -161,7 +161,7 @@ final class InvoiceDocumentService
             $pdf->MultiCell(88,5,'VAT: '.self::label($s['company_vat']));
         }
         $companyEnd=$pdf->GetY();
-        $billY=max($compact?43:57,$companyEnd+($compact?2:4));
+        $billY=max($compact?45:57,$companyEnd+($compact?2:4));
         $pdf->SetXY($cardInset,$billY);
         $pdf->SetTextColor(...$ink);
         $pdf->SetFont('Arial','B',12);

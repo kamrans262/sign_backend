@@ -73,6 +73,11 @@ final class M17InvoiceIssuanceTest extends TestCase
         $pdf=$this->get($url.'/pdf')->assertOk()->baseResponse->getContent();
         $this->assertSame($first['sha256'],hash('sha256',$pdf));
         $this->assertStringStartsWith('%PDF-',$pdf);
+        $reader=new \setasign\Fpdi\Fpdi();
+        $this->assertSame(1,$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($pdf)));
+        $anchor=app(\App\Services\SignedPdfService::class)->signatureAnchor($pdf,1);
+        $this->assertSame(1,$anchor['page']??null);
+        $this->assertLessThan(182,$anchor['y']);
         $this->postJson($url.'/issue',['confirm'=>true])->assertOk()
             ->assertJsonPath('data.document.sha256',$first['sha256']);
     }
