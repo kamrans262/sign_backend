@@ -97,4 +97,56 @@ final class SwissPaymentQr
         $pdf->SetFillColor(0,0,0);$pdf->Rect($cx-3,$cy-3,6,6,'F');
         $pdf->SetFillColor(255,255,255);$pdf->Rect($cx-.7,$cy-2.1,1.4,4.2,'F');$pdf->Rect($cx-2.1,$cy-.7,4.2,1.4,'F');
     }
+    /** A separate A4 payment-slip page, with the 210 x 105 mm strip at its
+     * lower edge. The QR payload is the sole source of the printed fields. */
+    public static function appendPaymentPart(\FPDF $pdf,string $payload,string $locale): void
+    {
+        $rows=explode("\n",$payload);
+        $labels=[
+            'en'=>['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'],
+            'fr'=>['Récépissé','Section paiement','Compte / Payable à','Référence','Informations supplémentaires','Payable par (nom/adresse)','Monnaie','Montant','Point de dépôt','À détacher avant le versement'],
+            'de'=>['Empfangsschein','Zahlteil','Konto / Zahlbar an','Referenz','Zusätzliche Informationen','Zahlbar durch (Name/Adresse)','Währung','Betrag','Annahmestelle','Vor der Einzahlung abzutrennen'],
+            'it'=>['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni aggiuntive','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione','Da staccare prima del versamento'],
+        ][$locale]??['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'];
+        $pdf->AddPage('P','A4');
+        $pdf->SetAutoPageBreak(false);
+        $pdf->SetTextColor(0,0,0);$pdf->SetDrawColor(0,0,0);$pdf->SetLineWidth(.2);
+        $top=192.0;
+        $encode=static fn(string $v): string => (string)iconv('UTF-8','Windows-1252//TRANSLIT//IGNORE',$v);
+        $line=static function(float $x,float $y,float $w,string $v,int $size,bool $bold=false)use($pdf,$encode):void{
+            $pdf->SetFont('Arial',$bold?'B':'',$size);$pdf->SetXY($x,$y);$pdf->Cell($w,3.8,$encode($v));
+        };
+        $field=static function(float $x,float $y,float $w,string $label,string $value,int $size)use($pdf,$encode):float{
+            $pdf->SetFont('Arial','B',$size-2);$pdf->SetXY($x,$y);$pdf->Cell($w,3.1,$encode($label),0,1);
+            $pdf->SetFont('Arial','',$size);$pdf->SetX($x);$pdf->MultiCell($w,3.5,$encode($value));
+            return $pdf->GetY()+1.5;
+        };
+        $corners=static function(float $x,float $y,float $w,float $h)use($pdf):void{
+            $pdf->SetLineWidth(.265);
+            foreach([[0,0,1,1],[$w,0,-1,1],[0,$h,1,-1],[$w,$h,-1,-1]] as [$a,$b,$dx,$dy]){
+                $pdf->Line($x+$a,$y+$b,$x+$a+3*$dx,$y+$b);
+                $pdf->Line($x+$a,$y+$b,$x+$a,$y+$b+3*$dy);
+            }
+        };
+        $account=implode(' ',str_split($rows[3],4))."\n".$rows[5]."\n".trim($rows[6].' '.$rows[7])."\n".$rows[8].' '.$rows[9].($rows[10]==='CH'?'':', '.$rows[10]);
+        $ref=$rows[27]==='QRR'?substr($rows[28],0,2).' '.implode(' ',str_split(substr($rows[28],2),5)):'';
+        $amount=number_format((float)$rows[18],2,'.',' ');
+        $pdf->Line(0,$top,210,$top);$pdf->Line(62,$top,62,297);
+        $line(5,$top-5,195,$labels[9],8);
+        $line(5,$top+5,52,$labels[0],11,true);$line(67,$top+5,51,$labels[1],11,true);
+        self::draw($pdf,$payload,67,$top+17);
+        $y=$field(5,$top+13,52,$labels[2],$account,8);
+        if($ref!=='')$y=$field(5,$y,52,$labels[3],$ref,8);
+        $line(5,$y,52,$labels[5],6,true);$corners(5,$y+4,52,20);
+        $line(5,$top+68,20,$labels[6],6,true);$line(27,$top+68,30,$labels[7],6,true);
+        $line(5,$top+72,20,$rows[19],8);$line(27,$top+72,30,$amount,8);
+        $pdf->SetFont('Arial','B',6);$pdf->SetXY(5,$top+83);$pdf->Cell(52,4,$encode($labels[8]),0,0,'R');
+        $y=$field(118,$top+5,87,$labels[2],$account,10);
+        if($ref!=='')$y=$field(118,$y,87,$labels[3],$ref,10);
+        if($rows[29]!=='')$y=$field(118,$y,87,$labels[4],$rows[29],10);
+        $line(118,$y,87,$labels[5],8,true);$corners(118,$y+4,65,25);
+        $line(67,$top+68,20,$labels[6],8,true);$line(89,$top+68,24,$labels[7],8,true);
+        $line(67,$top+72,20,$rows[19],10);$line(89,$top+72,24,$amount,10);
+    }
+
 }

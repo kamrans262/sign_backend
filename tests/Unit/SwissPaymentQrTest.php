@@ -15,7 +15,7 @@ final class SwissPaymentQrTest extends TestCase
         $this->assertSame('SPC',$rows[0]);$this->assertSame('CH9300762011623852957',$rows[3]);$this->assertSame('123.45',$rows[18]);$this->assertSame('CHF',$rows[19]);$this->assertSame('NON',$rows[27]);$this->assertSame('INV-001',$rows[29]);
         $matrix=SwissPaymentQr::matrix($payload);$this->assertGreaterThan(20,count($matrix));$this->assertCount(count($matrix),$matrix[0]);
         $this->assertTrue($matrix[0][0]);
-        $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();SwissPaymentQr::draw($pdf,$payload,20,20);
+        $pdf=new \FPDF('P','mm','A4');$pdf->AddPage();SwissPaymentQr::appendPaymentPart($pdf,$payload,'fr');
         $this->assertStringStartsWith('%PDF-',$pdf->Output('S'));
         $this->assertNull(SwissPaymentQr::payload($p,'CHF',0,'INV-001'));
         $this->assertStringStartsWith('data:image/svg+xml;base64,',SwissPaymentQr::svgDataUrl($payload));

@@ -326,34 +326,7 @@ final class InvoiceDocumentService
             }
         }
         $paymentQr=\App\Support\SwissPaymentQr::payload($s['payment_details']??null,$s['currency'],(int)$s['amount_due_at_issue_minor'],$s['number']);
-        if($paymentQr!==null) {
-            $pdf->Ln(7.0556);
-            if($pdf->GetY()>195)$pdf->AddPage();
-            $startY=$pdf->GetY();
-            $pdf->SetFont('Arial','B',14);
-            $pdf->SetTextColor(...$ink);
-            $pdf->SetX($cardInset);
-            $pdf->Cell($cardWidth-14.1111,8,$t('Payment Details'),0,1);
-            $y=$pdf->GetY()+7;
-            \App\Support\SwissPaymentQr::draw($pdf,$paymentQr,$cardInset+5,$y);
-            $p=$s['payment_details'];
-            $pdf->SetTextColor(...$ink);
-            $pdf->SetFont('Arial','B',11);
-            $pdf->SetXY($cardInset+63,$y);
-            $pdf->Cell(100,6,$t('Scan to Pay'),0,1);
-            $pdf->SetFont('Arial','',10);
-            foreach([$p['iban'],$p['accountHolder'],trim($p['street'].' '.$p['buildingNumber']),trim($p['postalCode'].' '.$p['city'].' '.$p['country']),
-                $s['currency'].' '.self::money((int)$s['amount_due_at_issue_minor']),$t('Reference:').' '.(($p['paymentReference']??'')?:$s['number'])] as $line){
-                $pdf->SetX($cardInset+63);
-                $pdf->MultiCell($cardWidth-77.1111,5,self::label($line));
-            }
-            $payBottom=max($pdf->GetY()+5.29,$y+52);
-            $pdf->SetDrawColor(228,234,240);
-            $pdf->quotationCard($pageInset,$startY-5.29,$cardWidth,$payBottom-$startY+5.29);
-            $pdf->SetY($payBottom+7.0556);
-                } else {
-            $pdf->Ln(7.0556);
-        }
+        $pdf->Ln(7.0556);
 
         // Preserve the exact notes and terms; fresh customer signing is separate.
         if($s['notes']) {
@@ -374,6 +347,7 @@ final class InvoiceDocumentService
             $pdf->MultiCell($cardWidth,6,self::label($s['terms'],650));
         }
 
+        if($paymentQr!==null)\App\Support\SwissPaymentQr::appendPaymentPart($pdf,$paymentQr,$lang);
         $bytes=$pdf->Output('S');
         abort_unless(is_string($bytes)&&str_starts_with($bytes,'%PDF-')
             &&str_contains(substr($bytes,-4096),'%%EOF'),503,
