@@ -28,8 +28,12 @@ class QuoteAiController extends Controller
         $clarification = trim((string) ($request->validate([
             'clarification'=>['sometimes','nullable','string','max:4000'],
             'photo_estimate'=>['sometimes','boolean'],
+            'photo_currency'=>['sometimes','required','in:CHF,EUR,GBP,USD'],
         ])['clarification'] ?? ''));
         $estimate = $request->boolean('photo_estimate');
+        $auto = $estimate && $request->has('photo_currency');
+        $targetCurrency = $auto ? (string)$request->input('photo_currency') : 'CHF';
+        $legacyEstimate = $estimate && !$auto;
         if ($estimate && $method !== 'image') {
             throw ValidationException::withMessages(['photo_estimate'=>'Photo estimation requires an image.']);
         }
@@ -52,9 +56,9 @@ class QuoteAiController extends Controller
                     'url'=>'data:'.$mime.';base64,'.base64_encode(file_get_contents($file->getRealPath())),
                     'detail'=>'high',
                 ]];
-                $content = $estimate
+                $content = $auto ? 'Analyse this image as quotation source material, whether notes, sketches, an existing quotation or a physical job or component.' : ($estimate
                     ? 'Identify the visible service work or part to replace and suggest an indicative Swiss CHF quotation, if enough detail is available.'
-                    : 'Read these handwritten service work notes. Treat unclear text as missing.';
+                    : 'Read these handwritten service work notes. Treat unclear text as missing.');
             } else {
                 // Match the validated voice paths used by invoices, deposits
                 // and jobs. Fileinfo can report a genuine M4A as video/mp4,
@@ -149,7 +153,7 @@ clarification_question about the work to perform. Otherwise set
 clarification_question to null. Do not fabricate a work item just to avoid
 a question. Never ask for prices, VAT, deposits or sensitive details.
 INSTRUCTIONS;
-        if ($estimate) {
+        if ($legacyEstimate) {
             // Explicit opt-in: normal text, audio and handwritten-note extraction
             // remains unchanged. No current supplier catalogue is connected.
             $system = <<<'ESTIMATE'
@@ -175,6 +179,33 @@ unit_price_minor (positive integer CHF cents excluding VAT, or null).
 Keep title and description concise and professional. If insufficient information,
 return items: [] and one clarification_question. Use the requested app language.
 ESTIMATE;
+        }
+        if ($auto) {
+            // Preserve the extraction schema and explicitly separate supplied prices
+            // from suggestions. Never substitute a suggestion for a supplied amount.
+            $system .= "\n\n".<<<'AUTO'
+PHOTO AI MODE: The image may show written notes, a sketch, a quotation, a physical
+component or visible work. All the extraction rules above still apply to explicitly
+supplied facts and financial values. For physical photos only, identify visible
+components and propose a plausible work scope if the intended work is clear.
+Never infer hidden damage, exact model, dimensions or safety from appearance.
+For each item, unit_price_minor is ONLY the explicitly supplied net price.
+Add suggested_unit_price_minor (integer CHF cents excluding VAT or null) for an
+unpriced item only when its scope is clear and there is enough information to
+estimate. Never suggest prices for an item with an explicit price, an unclear
+gross price, or an overall stated price that covers that item. Do not split an
+explicit lump sum into invented prices. Preserve all explicit quantities, prices,
+VAT, deposits and terms; never invent VAT, deposits or terms. An identifiable
+single replacement service may have quantity 1 when no quantity is stated.
+For CHF use general Swiss trade knowledge, not live supplier data. Leave prices
+null when uncertain. No estimates are permitted in other currencies. Return
+currency as explicitly supplied or, if unstated, the target currency below.
+If an explicit source currency differs from the target, return items: [] and
+one clarification question asking the user to align the quote currency.
+For unclear work return items: [] and one concise clarification question.
+Explain material assumptions in notes, never claim verified or live pricing.
+AUTO;
+            $system .= "\nTarget quotation currency: ".$targetCurrency;
         }
         $messages = [
             ['role'=>'system','content'=>$system.\App\Support\AppLocale::aiInstruction()],
@@ -213,13 +244,23 @@ ESTIMATE;
             if ($title===null) continue;
             $quantity=$part['quantity']??null;
             if (!is_int($quantity) || $quantity<1 || $quantity>100000) $quantity=null;
+            $price=$this->boundedInteger($part['unit_price_minor']??null,$legacyEstimate?1:0,$legacyEstimate?100000000:1000000000000);
+            if ($auto && $targetCurrency==='CHF' && $price===null &&
+                (!array_key_exists('unit_price_minor',$part) || $part['unit_price_minor']===null)) {
+                $price=$this->boundedInteger($part['suggested_unit_price_minor']??null,1,100000000);
+            }
             $items[]=[
                 'title'=>$title,
                 'description'=>$this->string($part['description']??null,5000)??'',
                 'quantity'=>$quantity,
-                'unit_price_minor'=>$this->boundedInteger($part['unit_price_minor']??null,$estimate?1:0,$estimate?100000000:1000000000000),
+                'unit_price_minor'=>$price,
                 'dimensions'=>$this->string($part['dimensions']??null,255),
             ];
+        }
+        $currency=$this->string($extracted['currency']??null,3);
+        if ($auto && $items!==[] && $currency!==$targetCurrency) {
+            $items=[];
+            $extracted['clarification_question']='The source currency differs from this quotation. Please confirm the currency before continuing.';
         }
         if ($items===[]) {
             // Unclear user input is a conversational outcome, not HTTP 422.
@@ -234,8 +275,7 @@ ESTIMATE;
                 'message'=>'A little more detail is needed to identify the work.',
             ]]]);
         }
-        $currency=$this->string($extracted['currency']??null,3);
-        if ($estimate && $currency !== 'CHF') {
+        if ($legacyEstimate && $currency !== 'CHF') {
             return response()->json(['message'=>'AI photo estimate currency was invalid.'],502);
         }
         if (!in_array($currency,['CHF','GBP','EUR','USD'],true)) $currency=null;
@@ -245,12 +285,12 @@ ESTIMATE;
             'currency'=>$currency,
             'location'=>$this->string($extracted['location']??null,4000),
             'notes'=>$this->string($extracted['notes']??null,4000),
-            'vat_basis_points'=>$estimate?null:$this->boundedInteger($extracted['vat_basis_points']??null,0,10000),
-            'deposit_basis_points'=>$estimate?null:$this->boundedInteger($extracted['deposit_basis_points']??null,0,10000),
-            'deposit_fixed_minor'=>$estimate?null:$this->boundedInteger($extracted['deposit_fixed_minor']??null,0,100000000000000),
-            'validity_days'=>$estimate?null:$this->boundedInteger($extracted['validity_days']??null,1,3650),
-            'terms'=>$estimate?null:$this->string($extracted['terms']??null,20000),
-            'message'=>$estimate ? 'Indicative CHF estimates only; verify material and labour prices before approval.' : 'Review extracted work and financial values before approval.',
+            'vat_basis_points'=>$legacyEstimate?null:$this->boundedInteger($extracted['vat_basis_points']??null,0,10000),
+            'deposit_basis_points'=>$legacyEstimate?null:$this->boundedInteger($extracted['deposit_basis_points']??null,0,10000),
+            'deposit_fixed_minor'=>$legacyEstimate?null:$this->boundedInteger($extracted['deposit_fixed_minor']??null,0,100000000000000),
+            'validity_days'=>$legacyEstimate?null:$this->boundedInteger($extracted['validity_days']??null,1,3650),
+            'terms'=>$legacyEstimate?null:$this->string($extracted['terms']??null,20000),
+            'message'=>$estimate ? 'Review extracted prices and any indicative estimates before approval.' : 'Review extracted work and financial values before approval.',
         ]]]);
     }
 
