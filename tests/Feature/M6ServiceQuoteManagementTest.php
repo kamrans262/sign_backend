@@ -471,4 +471,39 @@ class M6ServiceQuoteManagementTest extends TestCase
         ])->assertStatus(409);
     }
 
+    public function test_photo_estimation_is_opt_in_and_never_saves_or_invents_tax(): void
+    {
+        $owner=$this->owner('photo-estimate@example.test');
+        $this->asTenant($owner,$this->company($owner,'Photo Estimate'));
+        config(['services.openai.key'=>'test-key']);
+        Http::fake(['https://api.openai.com/v1/chat/completions'=>function ($request) {
+            $system=$request['messages'][0]['content'];
+            $estimate=str_contains($system,'Swiss trade quotation estimation assistant');
+            return Http::response(['choices'=>[['message'=>['content'=>json_encode([
+                'items'=>[['title'=>'Replace tap','description'=>'Replace visible kitchen tap',
+                    'quantity'=>1,'unit_price_minor'=>$estimate?32000:null]],
+                'currency'=>$estimate?'CHF':null,
+                'vat_basis_points'=>$estimate?810:null,'deposit_basis_points'=>$estimate?3000:null,
+                'terms'=>$estimate?'Unrequested terms':null,
+            ])]]]]);
+        }]);
+        $photo=fn()=>UploadedFile::fake()->createWithContent('tap.png',base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII='));
+        $this->post('/api/v1/quotes/prepare/image',['file'=>$photo(),'photo_estimate'=>'1'],
+            ['Accept'=>'application/json'])->assertOk()
+            ->assertJsonPath('data.snapshot.pricing_basis','indicative_ai_estimate')
+            ->assertJsonPath('data.snapshot.currency','CHF')
+            ->assertJsonPath('data.snapshot.items.0.unit_price_minor',32000)
+            ->assertJsonPath('data.snapshot.vat_basis_points',null)
+            ->assertJsonPath('data.snapshot.deposit_basis_points',null)
+            ->assertJsonPath('data.snapshot.terms',null);
+        $this->post('/api/v1/quotes/prepare/image',['file'=>$photo()],
+            ['Accept'=>'application/json'])->assertOk()
+            ->assertJsonMissingPath('data.snapshot.pricing_basis')
+            ->assertJsonPath('data.snapshot.items.0.unit_price_minor',null);
+        $this->postJson('/api/v1/quotes/prepare/text',['text'=>'Replace tap','photo_estimate'=>true])
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('service_quotes',0);
+        Http::assertSentCount(2);
+    }
 }
