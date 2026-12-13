@@ -269,7 +269,7 @@ AUTO;
                 ?? 'What work should be included in this quotation?';
             return response()->json(['data'=>['snapshot'=>[
                 'stage'=>'needs_clarification','items'=>[],
-                ...($estimate?['pricing_basis'=>'indicative_ai_estimate']:[]),
+                ...($estimate?['pricing_basis'=>$auto?'unified_photo_ai':'indicative_ai_estimate']:[]),
                 'clarification_question'=>$question,
                 'currency'=>null,'location'=>null,'notes'=>null,
                 'message'=>'A little more detail is needed to identify the work.',
@@ -281,7 +281,7 @@ AUTO;
         if (!in_array($currency,['CHF','GBP','EUR','USD'],true)) $currency=null;
         return response()->json(['data'=>['snapshot'=>[
             'stage'=>'completed','items'=>$items,
-            ...($estimate?['pricing_basis'=>'indicative_ai_estimate']:[]),
+            ...($estimate?['pricing_basis'=>$auto?'unified_photo_ai':'indicative_ai_estimate']:[]),
             'currency'=>$currency,
             'location'=>$this->string($extracted['location']??null,4000),
             'notes'=>$this->string($extracted['notes']??null,4000),
