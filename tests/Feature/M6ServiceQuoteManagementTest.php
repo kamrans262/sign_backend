@@ -514,6 +514,15 @@ class M6ServiceQuoteManagementTest extends TestCase
         Http::fake(['https://api.openai.com/v1/chat/completions'=>function ($request) {
             $system=$request['messages'][0]['content'];
             $currency=str_contains($system,'Target quotation currency: EUR')?'EUR':'CHF';
+            $this->assertStringContainsString('Do not ask for exact measurements', $system);
+            $this->assertStringContainsString('A recognizable tap', $system);
+            $this->assertStringNotContainsString('NOT a cost estimator', $system);
+            if ($currency === 'CHF') {
+                $this->assertStringContainsString('plumbing 90–150', $system);
+                $this->assertStringContainsString('September 2026', $system);
+            } else {
+                $this->assertStringNotContainsString('Swiss indicative customer labour billing benchmarks', $system);
+            }
             return Http::response(['choices'=>[['message'=>['content'=>json_encode([
                 'items'=>[
                     ['title'=>'Written price','quantity'=>2,'unit_price_minor'=>12500,'suggested_unit_price_minor'=>99999],
