@@ -506,4 +506,34 @@ class M6ServiceQuoteManagementTest extends TestCase
         $this->assertDatabaseCount('service_quotes',0);
         Http::assertSentCount(2);
     }
+    public function test_unified_photo_preserves_written_prices_and_only_suggests_chf(): void
+    {
+        $owner=$this->owner('unified-photo@example.test');
+        $this->asTenant($owner,$this->company($owner,'Unified Photo'));
+        config(['services.openai.key'=>'test-key']);
+        Http::fake(['https://api.openai.com/v1/chat/completions'=>function ($request) {
+            $system=$request['messages'][0]['content'];
+            $currency=str_contains($system,'Target quotation currency: EUR')?'EUR':'CHF';
+            return Http::response(['choices'=>[['message'=>['content'=>json_encode([
+                'items'=>[
+                    ['title'=>'Written price','quantity'=>2,'unit_price_minor'=>12500,'suggested_unit_price_minor'=>99999],
+                    ['title'=>'Unpriced task','quantity'=>1,'unit_price_minor'=>null,'suggested_unit_price_minor'=>4500],
+                ],
+                'currency'=>$currency,'vat_basis_points'=>810,'deposit_basis_points'=>3000,
+            ])]]]]);
+        }]);
+        $photo=fn()=>UploadedFile::fake()->createWithContent('work.png',base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII='));
+        foreach(['CHF','EUR'] as $currency) {
+            $this->post('/api/v1/quotes/prepare/image',[
+                'file'=>$photo(),'photo_estimate'=>'1','photo_currency'=>$currency,
+            ],['Accept'=>'application/json'])->assertOk()
+                ->assertJsonPath('data.snapshot.currency',$currency)
+                ->assertJsonPath('data.snapshot.items.0.unit_price_minor',12500)
+                ->assertJsonPath('data.snapshot.items.1.unit_price_minor',$currency==='CHF'?4500:null)
+                ->assertJsonPath('data.snapshot.vat_basis_points',810)
+                ->assertJsonPath('data.snapshot.deposit_basis_points',3000);
+        }
+        $this->assertDatabaseCount('service_quotes',0);
+    }
 }
