@@ -63,7 +63,7 @@ final class ExpenseController extends Controller
             'record'=>$record,
             'receipts'=>$this->service->receipts($raw->company_id,$expense),
             'history'=>$this->service->history($raw->company_id,$expense),
-            'totals'=>$this->service->totals($raw->company_id,$raw->service_job_id),
+            'totals'=>$raw->service_job_id===null?null:$this->service->totals($raw->company_id,$raw->service_job_id),
         ]));
     }
 

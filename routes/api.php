@@ -444,6 +444,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
         Route::middleware(['company.access','company.permission:expenses.write','company.permission:jobs.read'])->group(function (): void {
             Route::post('/expenses', [\App\Http\Controllers\Api\ExpenseController::class,'store'])->middleware('throttle:20,1');
             Route::patch('/expenses/{expense}', [\App\Http\Controllers\Api\ExpenseController::class,'update'])->whereNumber('expense');
+            Route::post('/expenses/{expense}/link-job', [\App\Http\Controllers\Api\ExpenseController::class,'linkJob'])->whereNumber('expense');
             Route::post('/expenses/{expense}/receipts', [\App\Http\Controllers\Api\ExpenseController::class,'upload'])->whereNumber('expense')->middleware('throttle:20,1');
             Route::delete('/expenses/{expense}/receipts/{receipt}', [\App\Http\Controllers\Api\ExpenseController::class,'removeReceipt'])->whereNumber('expense')->whereNumber('receipt');
             Route::post('/expenses/{expense}/request-reimbursement', [\App\Http\Controllers\Api\ExpenseController::class,'requestReimbursement'])->whereNumber('expense')->middleware('throttle:6,1');

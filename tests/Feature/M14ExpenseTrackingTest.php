@@ -45,6 +45,22 @@ class M14ExpenseTrackingTest extends TestCase
             ->json('data.expense.id');
     }
 
+    public function test_general_expense_can_be_linked_once_without_changing_amount(): void
+    {
+        [$owner,$company,$client,$job]=$this->tenant();
+        $id=(int)$this->postJson('/api/v1/expenses',[
+            'job_id'=>null,'category'=>'material','expense_date'=>'2026-11-05','amount'=>'12.30',
+        ])->assertCreated()->assertJsonPath('data.expense.job_id',null)->json('data.expense.id');
+        $this->getJson('/api/v1/expenses/'.$id)->assertOk()->assertJsonPath('data.expense.job_id',null);
+        $this->getJson('/api/v1/jobs/'.$job.'/expense-totals')->assertOk()->assertJsonPath('data.total_expenses_minor',0);
+        $this->postJson('/api/v1/expenses/'.$id.'/link-job',['job_id'=>$job,'lock_version'=>1])
+            ->assertOk()->assertJsonPath('data.expense.job_id',$job)->assertJsonPath('data.expense.amount_minor',1230);
+        $this->getJson('/api/v1/jobs/'.$job.'/expense-totals')->assertOk()->assertJsonPath('data.total_expenses_minor',1230);
+        $this->assertDatabaseHas('job_expense_events',['job_expense_id'=>$id,'event_type'=>'job_linked']);
+        $this->postJson('/api/v1/expenses/'.$id.'/link-job',['job_id'=>$job,'lock_version'=>1])->assertOk();
+        $this->assertDatabaseCount('job_expense_events',2);
+    }
+
     public function test_precise_amount_job_totals_company_isolation_and_version_lock(): void
     {
         Storage::fake('local');

@@ -80,6 +80,12 @@ final class ExpenseController extends Controller
             $request,$this->company($request),$expense)]);
     }
 
+    public function linkJob(Request $request,int $expense): JsonResponse
+    {
+        return $this->json(['expense'=>$this->service->linkJob(
+            $request,$this->company($request),$expense)]);
+    }
+
     public function upload(Request $request,int $expense): JsonResponse
     {
         return $this->json($this->service->upload(

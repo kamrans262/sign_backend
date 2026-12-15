@@ -14,7 +14,7 @@
 @if(!$editing)
 <label>Company <select class="input" name="company_id" required><option value="">Select Company</option>@foreach($companies as $company)<option value="{{ $company->id }}" @selected(old('company_id')==$company->id)>{{ $company->name }}</option>@endforeach</select></label>
 @endif
-<label>Job <select class="input" name="job_id" required @disabled(!$draft||$editing)><option value="">Select Job</option>
+<label>Job <select class="input" name="job_id" @disabled(!$draft||$editing)><option value="">Not linked to a job</option>
 @foreach($jobs as $job)<option value="{{ $job->id }}" @selected(old('job_id',$record['job_id']??'')==$job->id)>{{ $job->reference_number }} · {{ $job->title }} ({{ \App\Support\AdminCompanyNames::label($job->company_id) }})</option>@endforeach
 </select>@if($editing)<input type="hidden" name="job_id" value="{{ $record['job_id'] }}">@endif</label>
 <label>Expense Type <select class="input" name="category" required @disabled(!$draft)>
@@ -57,13 +57,13 @@
 <form method="post" action="{{ route('admin.expenses.reimburse',$record['id']) }}" data-confirm="Confirm this reimbursement was actually paid?">@csrf<input type="hidden" name="confirm" value="1"><button class="btn btn-primary" type="submit">Mark Reimbursed</button></form>@endif
 @if($record['status']==='reimbursed')<p>Reimbursed on {{ $record['reimbursed_at'] }}</p>@endif
 </div></section>
-<section class="panel"><div class="panel-header"><h2>Job Expense Totals</h2></div><div style="padding:20px">
+@if($totals!==null)<section class="panel"><div class="panel-header"><h2>Job Expense Totals</h2></div><div style="padding:20px">
 <p><strong>Total Job Expenses:</strong> CHF {{ number_format($totals['total_expenses_minor']/100,2) }}</p>
 @if($totals['budget_minor']!==null)
 <p><strong>Defined Job Budget:</strong> CHF {{ number_format($totals['budget_minor']/100,2) }}</p>
 <p><strong>Remaining Budget:</strong> CHF {{ number_format($totals['remaining_budget_minor']/100,2) }}</p>
 @else<p>No job budget has been defined. Remaining budget is not estimated.</p>@endif
-</div></section>
+</div></section>@endif
 <section class="panel"><div class="panel-header"><h2>Original Receipts</h2></div>
 @if($draft)<form class="toolbar" method="post" enctype="multipart/form-data" action="{{ route('admin.expenses.upload',$record['id']) }}">@csrf
 <input class="input" type="file" name="file" accept="image/png,image/jpeg,application/pdf" required>

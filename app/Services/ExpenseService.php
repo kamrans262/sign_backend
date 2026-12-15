@@ -38,12 +38,13 @@ final class ExpenseService
     public function find(int $companyId,int $id): object
     {
         $q=DB::table('job_expenses as e')
-            ->join('service_jobs as j','j.id','=','e.service_job_id')
-            ->join('clients as c','c.id','=','j.client_id')
+            ->leftJoin('service_jobs as j','j.id','=','e.service_job_id')
+            ->leftJoin('clients as c','c.id','=','j.client_id')
             ->select('e.*','j.title as job_title','j.reference_number as job_reference',
                 'j.budget_chf as job_budget_chf','c.full_name as client_name');
         return $q->where('e.company_id',$companyId)
-            ->where('j.company_id',$companyId)->where('c.company_id',$companyId)
+            ->where(fn($q)=>$q->whereNull('e.service_job_id')->orWhere(fn($linked)=>$linked
+                ->where('j.company_id',$companyId)->where('c.company_id',$companyId)))
             ->where('e.id',$id)->firstOrFail();
     }
 
@@ -51,7 +52,7 @@ final class ExpenseService
     {
         return [
             'id'=>(int)$r->id,'company_id'=>(int)$r->company_id,
-            'job_id'=>(int)$r->service_job_id,
+            'job_id'=>$r->service_job_id===null?null:(int)$r->service_job_id,
             'job'=>(string)($r->job_title??''),
             'job_reference'=>(string)($r->job_reference??''),
             'client_name'=>(string)($r->client_name??''),
@@ -73,16 +74,16 @@ final class ExpenseService
     public function listing(?int $companyId,array $filters=[]): array
     {
         $q=DB::table('job_expenses as e')
-            ->join('service_jobs as j','j.id','=','e.service_job_id')
-            ->join('clients as c','c.id','=','j.client_id')
+            ->leftJoin('service_jobs as j','j.id','=','e.service_job_id')
+            ->leftJoin('clients as c','c.id','=','j.client_id')
             ->select('e.*','j.title as job_title','j.reference_number as job_reference',
                 'j.budget_chf as job_budget_chf','c.full_name as client_name');
         if($companyId!==null)$q->where('e.company_id',$companyId);
         if(!empty($filters['company_id'])&&$companyId===null)
             $q->where('e.company_id',(int)$filters['company_id']);
         // Always reject corrupt cross-tenant links, including for platform admin.
-        $q->whereColumn('e.company_id','j.company_id')
-            ->whereColumn('j.company_id','c.company_id');
+        $q->where(fn($q)=>$q->whereNull('e.service_job_id')->orWhere(fn($linked)=>$linked
+            ->whereColumn('e.company_id','j.company_id')->whereColumn('j.company_id','c.company_id')));
         if(!empty($filters['job_id']))$q->where('e.service_job_id',(int)$filters['job_id']);
         if(!empty($filters['status']))$q->where('e.status',$filters['status']);
         if(!empty($filters['q'])) {
@@ -176,7 +177,7 @@ final class ExpenseService
     public function save(Request $request,Company $company,?int $id=null): array
     {
         $data=$request->validate([
-            'job_id'=>['required','integer','min:1'],
+            'job_id'=>['present','nullable','integer','min:1'],
             'category'=>['required',Rule::in(self::CATEGORIES)],
             'custom_category'=>['required_if:category,other','nullable','string','max:120'],
             'supplier'=>['nullable','string','max:255'],
@@ -200,9 +201,9 @@ final class ExpenseService
             $data['custom_category'] = null;
         }
         $cents=self::cents($data['amount']);
-        $job=ServiceJob::query()->where('company_id',$company->id)
+        $job=$data['job_id']===null?null:ServiceJob::query()->where('company_id',$company->id)
             ->findOrFail((int)$data['job_id']);
-        abort_if($job->category==='archived',409,'Archived job cannot receive expenses.');
+        abort_if($job?->category==='archived',409,'Archived job cannot receive expenses.');
         $actor=$request->user()?->id;
         $key=$id===null?($data['request_key']??null):null;
         unset($data['request_key']);
@@ -235,7 +236,7 @@ final class ExpenseService
                     }
                 }
                 $new=DB::table('job_expenses')->insertGetId(array_merge($values,[
-                    'company_id'=>$company->id,'service_job_id'=>$job->id,
+                    'company_id'=>$company->id,'service_job_id'=>$job?->id,
                     'created_by'=>$actor,'created_at'=>now(),
                     'status'=>'to_review','lock_version'=>1,
                     'request_key'=>$key,
@@ -255,7 +256,7 @@ final class ExpenseService
                 'Only expenses awaiting review may be edited.');
             abort_unless((int)$current->lock_version===(int)$data['lock_version'],
                 409,'This expense has changed; reload before editing.');
-            abort_unless((int)$current->service_job_id===$job->id,
+            abort_unless(($current->service_job_id===null?null:(int)$current->service_job_id)===($job===null?null:(int)$job->id),
                 409,'An expense cannot move to another job.');
             if(!array_key_exists('tags',$data))unset($values['tags']);
             $values['lock_version']=(int)$current->lock_version+1;
@@ -271,6 +272,36 @@ final class ExpenseService
         if(!$replayed)AuditLogger::record(
             $id===null?'mobile.expense.created':'mobile.expense.updated',
             $request->user(),null,$company,['expense_id'=>$row->id],$request);
+        return $this->payload($row);
+    }
+
+    /** Allocate a general expense once; monetary fields and receipts stay immutable. */
+    public function linkJob(Request $request,Company $company,int $id): array
+    {
+        $data=$request->validate([
+            'job_id'=>['required','integer','min:1'],
+            'lock_version'=>['required','integer','min:1'],
+        ]);
+        $row=DB::transaction(function()use($request,$company,$id,$data):object{
+            $current=DB::table('job_expenses')->where('company_id',$company->id)
+                ->where('id',$id)->lockForUpdate()->firstOrFail();
+            $job=ServiceJob::query()->where('company_id',$company->id)
+                ->whereKey($data['job_id'])->lockForUpdate()->firstOrFail();
+            abort_if($job->category==='archived',409,'Archived job cannot receive expenses.');
+            if($current->service_job_id!==null && (int)$current->service_job_id===(int)$job->id)
+                return $this->find($company->id,$id);
+            abort_unless($current->service_job_id===null,409,'This expense is already linked to a job.');
+            abort_unless((int)$current->lock_version===(int)$data['lock_version'],409,'This expense has changed; reload before editing.');
+            DB::table('job_expenses')->where('company_id',$company->id)->where('id',$id)->update([
+                'service_job_id'=>$job->id,'lock_version'=>(int)$current->lock_version+1,
+                'updated_by'=>$request->user()?->id,'updated_at'=>now(),
+            ]);
+            $row=$this->find($company->id,$id);
+            $this->event($row,'job_linked',$request->user()?->id,['job_id'=>$job->id]);
+            AuditLogger::record('mobile.expense.job_linked',$request->user(),null,$company,
+                ['expense_id'=>$id,'job_id'=>$job->id],$request);
+            return $row;
+        });
         return $this->payload($row);
     }
 
