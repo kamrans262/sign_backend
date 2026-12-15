@@ -64,6 +64,24 @@ class M4ClientManagementTest extends TestCase
         ];
     }
 
+    public function test_client_vat_preference_distinguishes_inherited_zero_and_custom_rates(): void
+    {
+        $owner = $this->account('vat-owner@example.test');
+        $company = $this->company($owner, 'VAT test');
+        $this->asTenant($owner, $company);
+        $id = $this->postJson('/api/v1/clients', $this->draft())
+            ->assertCreated()->assertJsonPath('data.client.vat_basis_points', null)
+            ->json('data.client.id');
+        foreach ([810, 260, 0, null] as $rate) {
+            $this->patchJson('/api/v1/clients/'.$id, ['vat_basis_points' => $rate])
+                ->assertOk()->assertJsonPath('data.client.vat_basis_points', $rate);
+            $this->getJson('/api/v1/clients/'.$id)
+                ->assertOk()->assertJsonPath('data.client.vat_basis_points', $rate);
+        }
+        $this->patchJson('/api/v1/clients/'.$id, ['vat_basis_points' => 10001])
+            ->assertUnprocessable()->assertJsonValidationErrors('vat_basis_points');
+    }
+
     public function test_client_create_search_read_update_and_archive_keep_all_existing_fields(): void
     {
         $owner = $this->account('owner@example.test');
