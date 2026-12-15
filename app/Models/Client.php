@@ -14,7 +14,10 @@ class Client extends Model
         'company_id', 'full_name', 'company_name', 'address',
         'country_iso_code', 'dialing_code', 'phone_number',
         'email', 'notes', 'source', 'request_key', 'request_fingerprint',
+        'vat_basis_points',
     ];
+
+    protected $casts = ['vat_basis_points' => 'integer'];
 
     public function serviceQuotes(): \Illuminate\Database\Eloquent\Relations\HasMany
     {

@@ -72,6 +72,7 @@ class ClientController extends Controller
             'phone_number' => $client->phone_number ?? '',
             'email' => $client->email ?? '',
             'notes' => $client->notes ?? '',
+            'vat_basis_points' => $client->vat_basis_points,
             'source' => $client->source,
             'job_count' => $canReadJobs ? $client->serviceJobs()->count() : 0,
             'created_at' => $client->created_at?->toIso8601String(),
@@ -90,6 +91,7 @@ class ClientController extends Controller
             'phone_number' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'notes' => ['nullable', 'string', 'max:15000'],
+            'vat_basis_points' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10000'],
         ]);
         foreach (['full_name', 'company_name', 'address', 'phone_number', 'email',
             'notes', 'dialing_code', 'country_iso_code'] as $field) {
