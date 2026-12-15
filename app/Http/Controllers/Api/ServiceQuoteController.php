@@ -446,7 +446,9 @@ class ServiceQuoteController extends Controller
             }
             $item->revisions()->create([
                 'revision' => $item->revision,
-                'snapshot' => $this->payload($item->fresh()->load('items'), false),
+                'snapshot' => array_merge($this->payload($item->fresh()->load('items'), false), [
+                    'company_logo' => \App\Support\CompanyDocumentLogo::capture($company),
+                ]),
                 'actor_user_id' => $request->user()->id,
                 'created_at' => now(),
             ]);

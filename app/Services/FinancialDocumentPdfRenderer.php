@@ -35,7 +35,7 @@ final class FinancialDocumentPdfRenderer
 
         $pdf=new Sign2DigitalInvoicePdfCanvas('P','mm','A4');
         $pdf->SetTitle(self::label('Sign2Digital '.$title.' '.$s['number']));
-        $pdf->SetAuthor('Sign2Digital');
+        $pdf->SetAuthor(self::label((string)$s['company_name']));
         $pdf->SetAutoPageBreak(true,13.4056);
         // Flutter quotation: 38pt outer margins, 20pt inner card padding.
         $pageInset=FinancialDocumentPdfStyle::MARGIN;
@@ -67,14 +67,34 @@ final class FinancialDocumentPdfRenderer
 
         FinancialDocumentPdfStyle::font($pdf,$custom?($themeId==='executive'?24:22):FinancialDocumentPdfStyle::TITLE,true);
         $pdf->SetTextColor(...($custom?$blue:$ink));
-        $logo=public_path('admin-assets/logo.png');
-        if(is_file($logo)) {
-            // Same PNG and 132x43pt box as Flutter's Quote PDF.
-            $pdf->Image($logo,$cardInset,$compact?($custom?17:13.5):$cardInset,46.5667,15.1694,'PNG');
-        } else {
-            $pdf->SetXY($cardInset,$cardInset);
-            $pdf->Cell(62,12,'Sign2Digital',0,0,'L');
+        // Keep the issuer's own logo inside the existing header without
+        // stretching or cropping. Compact QR layouts have less vertical room.
+        $logo=\App\Support\CompanyDocumentLogo::decode($s['company_logo']??null);
+        $logoY=$compact?($custom?17:13.5):$cardInset;
+        $logoHeight=$compact?15:20;
+        $drawn=false;
+        if($logo){
+            $scale=min(45/$logo['width'],$logoHeight/$logo['height']);
+            $w=$logo['width']*$scale;$h=$logo['height']*$scale;
+            $tmp=tempnam(sys_get_temp_dir(),'s2d-logo-');
+            if($tmp!==false){
+                try{
+                    if(file_put_contents($tmp,$logo['bytes'])===strlen($logo['bytes'])){
+                        $pdf->Image($tmp,$cardInset,$logoY,$w,$h,$logo['mime']==='image/png'?'PNG':'JPG');
+                        $drawn=true;
+                    }
+                }catch(\Throwable $e){report($e);}
+                finally{@unlink($tmp);}
+            }
         }
+        if(!$drawn){
+            FinancialDocumentPdfStyle::font($pdf,14,true);
+            $name=self::label((string)$s['company_name']);
+            while(strlen($name)>1&&$pdf->GetStringWidth($name)>82)$name=substr($name,0,-1);
+            $pdf->SetXY($cardInset,$logoY);
+            $pdf->Cell(84,9,$name,0,0,'L');
+        }
+        FinancialDocumentPdfStyle::font($pdf,$custom?($themeId==='executive'?24:22):FinancialDocumentPdfStyle::TITLE,true);
         $pdf->SetXY(129,$cardInset);
         $pdf->Cell($innerRight-129,8,$t($title),0,1,'R');
         $pdf->SetTextColor(...$grey);
@@ -83,7 +103,7 @@ final class FinancialDocumentPdfRenderer
         $pdf->Cell($innerRight-125,6,self::label($s['number']),0,1,'R');
 
         $pdf->SetTextColor(...$ink);
-        $pdf->SetXY($cardInset,$compact?($custom?35:30):40);
+        $pdf->SetXY($cardInset,$compact?($custom?35:30):42);
         FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT,true);
         $pdf->MultiCell(88,$compact?4.5:6,self::label($s['company_name']));
         FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CONTACT);

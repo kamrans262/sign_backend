@@ -55,7 +55,7 @@
       display: flex; align-items: flex-start; justify-content: space-between;
       gap: 8px; padding: 25px 20px 0;
     }
-    .document-logo { display: block; width: 132px; height: 43px; object-fit: contain; object-position: left center; }
+    .document-logo { display: block; width: 170px; max-width: 100%; height: 76px; object-fit: contain; object-position: left center; }
     .document-top .issuer { display:block; margin-top:12px; font-size:var(--fd-contact); line-height:1.45; overflow-wrap:anywhere; }
     .issuer span { display:block; color:var(--placeholder); white-space:pre-line; }
     .document-id { text-align: right; min-width: 0; max-width: 50%; overflow-wrap: anywhere; }

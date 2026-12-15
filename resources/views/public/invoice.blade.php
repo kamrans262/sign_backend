@@ -37,7 +37,9 @@
   <section class="document-card" aria-label="{{ \App\Support\PublicPageText::tr('Invoice') }}">
     <div class="document-top">
       <div style="min-width:0;flex:1">
-        <img class="document-logo" src="{{ route('admin.asset',['file'=>'logo.png'],false) }}" width="132" height="43" alt="Sign2Digital">
+        @if(\App\Support\CompanyDocumentLogo::decode($details['company_logo'] ?? null))
+          <img class="document-logo" src="{{ $details['company_logo'] }}" alt="{{ $details['company_name'] }}">
+        @endif
         <div class="issuer">
           <strong>{{ $details['company_name'] }}</strong>
           @if(!empty($details['company_address']))<span>{{ $details['company_address'] }}</span>@endif

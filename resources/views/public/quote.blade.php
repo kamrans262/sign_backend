@@ -14,7 +14,10 @@
     <section class="document-card" aria-label="Quote">
       <div class="document-top">
         <div style="min-width:0;flex:1">
-          <img class="document-logo" src="{{ route('admin.asset', ['file' => 'logo.png'], false) }}" width="132" height="43" alt="{{ $quote->company?->name ?: 'Sign2Digital' }}">
+          @php($companyLogo = \App\Support\CompanyDocumentLogo::forApprovedQuote($quote))
+          @if($companyLogo)
+            <img class="document-logo" src="{{ $companyLogo }}" alt="{{ $quote->company?->name }}">
+          @endif
           @if($quote->company)
           <div class="issuer">
             <strong>{{ $quote->company->name }}</strong>

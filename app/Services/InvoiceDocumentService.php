@@ -72,6 +72,7 @@ final class InvoiceDocumentService
         return [
             'version'=>1,'company_id'=>(int)$company->id,
             'company_name'=>$company->name,'company_address'=>$company->address??'',
+            'company_logo'=>\App\Support\CompanyDocumentLogo::capture($company),
             'locale'=>$locale,
             'pdf_style'=>\App\Support\CompanyPdfStyle::read((int)$company->id),
             'company_vat'=>$company->vat_number??'',
@@ -293,7 +294,7 @@ final class InvoiceDocumentService
         // Only expose the fields frozen into the issued invoice; never render
         // mutable live invoice rows, internal storage paths or delivery metadata.
         $details=array_intersect_key($s,array_flip([
-            'number','company_name','company_address','company_vat','client_name',
+            'number','company_name','company_address','company_vat','client_name','company_logo',
             'client_email','billing_address','invoice_date','due_date','currency',
             'iban','items','subtotal_minor','vat_minor','vat_basis_points',
             'total_minor','deposit_paid_minor','received_minor','amount_due_at_issue_minor',

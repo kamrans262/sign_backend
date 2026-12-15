@@ -33,6 +33,7 @@ final class QuoteFinancialPdfService
         $data=[
             'document_kind'=>'quote','number'=>$quote->custom_quote_number?:$quote->reference_number,
             'company_name'=>$company->name,'company_address'=>$company->address??'','company_vat'=>$company->vat_number??'',
+            'company_logo'=>\App\Support\CompanyDocumentLogo::capture($company),
             'client_name'=>$quote->client_name,'billing_address'=>$quote->billing_address??'',
             'client_email'=>$quote->client_email??'','client_phone'=>$quote->client_phone??'',
             'invoice_date'=>$quote->quote_date->format('Y-m-d'),'due_date'=>$quote->valid_until?->format('Y-m-d'),
