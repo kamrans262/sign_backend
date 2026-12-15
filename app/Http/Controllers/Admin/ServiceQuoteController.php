@@ -290,7 +290,7 @@ class ServiceQuoteController extends Controller
             }
             abort_unless($target->status==='draft',409,'Only drafts can be approved.');
             if ($target->total_minor===null || !trim((string)$target->client_name) ||
-                !trim((string)$target->terms) || $target->vat_confirmed === false || $target->items->isEmpty() ||
+                !trim((string)$target->terms) || ($target->vat_confirmed === false && (int)$target->vat_basis_points !== 0) || $target->items->isEmpty() ||
                 $target->items->contains(fn($i)=>$i->quantity===null ||
                     $i->unit_price_minor===null || !trim((string)$i->title) ||
                     ($i->dimensions!==null && trim($i->dimensions)==='') ||
@@ -299,7 +299,7 @@ class ServiceQuoteController extends Controller
             }
             app(\App\Services\M23BillingService::class)->recordIssue(
                 (int)$target->company_id,'quote',(int)$target->id,$request->user()?->id);
-            $target->update(['status'=>'approved','approved_at'=>now(),
+            $target->update(['status'=>'approved','approved_at'=>now(), 'vat_confirmed'=>true,
                 'revision'=>$target->revision+1,'updated_by'=>$request->user()->id]);
             if ($bytes !== null) {
                 $sha=hash('sha256',$bytes);

@@ -267,6 +267,24 @@ class M6ServiceQuoteManagementTest extends TestCase
             ->assertJsonPath('data.snapshot.validity_days',30);
     }
 
+    public function test_zero_vat_draft_can_be_approved_without_separate_confirmation(): void
+    {
+        $owner=$this->owner('optional-vat@example.test');
+        $company=$this->company($owner,'Optional VAT');
+        $this->asTenant($owner,$company);
+        $payload=$this->draft($this->client($company));
+        $payload['vat_basis_points']=0;
+        $payload['vat_confirmed']=false;
+        $id=$this->postJson('/api/v1/quotes',$payload)->assertCreated()
+            ->assertJsonPath('data.quote.vat_minor',0)
+            ->json('data.quote.id');
+        $this->postJson('/api/v1/quotes/'.$id.'/approve',['confirmed'=>true])
+            ->assertOk()->assertJsonPath('data.quote.status','approved')
+            ->assertJsonPath('data.quote.vat_basis_points',0)
+            ->assertJsonPath('data.quote.vat_minor',0)
+            ->assertJsonPath('data.quote.total_minor',37035);
+    }
+
     public function test_item_photo_and_fixed_deposit_survive_reload_and_vat_requires_confirmation(): void
     {
         $owner=$this->owner('photos@example.test');

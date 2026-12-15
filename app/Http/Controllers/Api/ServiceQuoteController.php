@@ -408,7 +408,7 @@ class ServiceQuoteController extends Controller
                     'quote' => 'Complete client, terms and every price before approval.',
                 ]);
             }
-            if ($item->vat_confirmed === false) {
+            if ($item->vat_confirmed === false && (int)$item->vat_basis_points !== 0) {
                 throw ValidationException::withMessages(['vat_basis_points'=>'Confirm VAT before approval.']);
             }
             foreach ($item->items as $row) {
@@ -425,6 +425,7 @@ class ServiceQuoteController extends Controller
                 (int)$company->id,'quote',(int)$item->id,$request->user()?->id);
             $item->update([
                 'status' => 'approved', 'approved_at' => now(),
+                'vat_confirmed' => true,
                 'updated_by' => $request->user()->id,
                 'revision' => $item->revision + 1,
             ]);
