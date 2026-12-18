@@ -177,7 +177,7 @@ final class ExpenseService
     public function save(Request $request,Company $company,?int $id=null): array
     {
         $data=$request->validate([
-            'job_id'=>['present','nullable','integer','min:1'],
+            'job_id'=>[$id===null?'sometimes':'present','nullable','integer','min:1'],
             'category'=>['required',Rule::in(self::CATEGORIES)],
             'custom_category'=>['required_if:category,other','nullable','string','max:120'],
             'supplier'=>['nullable','string','max:255'],
@@ -190,6 +190,8 @@ final class ExpenseService
             'request_key'=>['sometimes','string','min:16','max:100',
                 'regex:/^[A-Za-z0-9_.:-]+$/D'],
         ]);
+        // Missing and explicit null job IDs both mean a general expense on creation.
+        $data['job_id'] ??= null;
         if ($data['category'] === 'other') {
             $data['custom_category'] = trim((string) ($data['custom_category'] ?? ''));
             if ($data['custom_category'] === '') {

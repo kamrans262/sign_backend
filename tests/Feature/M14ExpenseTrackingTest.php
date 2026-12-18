@@ -61,6 +61,34 @@ class M14ExpenseTrackingTest extends TestCase
         $this->assertDatabaseCount('job_expense_events',2);
     }
 
+    public function test_expense_creation_accepts_missing_job_and_no_receipts(): void
+    {
+        [$owner,$company,$client,$job]=$this->tenant();
+        $payload=[
+            'category'=>'material','expense_date'=>'2026-11-05','amount'=>'12.30',
+            'request_key'=>'general-expense-no-job-001',
+        ];
+        $id=(int)$this->postJson('/api/v1/expenses',$payload)
+            ->assertCreated()->assertJsonPath('data.expense.job_id',null)
+            ->assertJsonPath('data.expense.amount_minor',1230)->json('data.expense.id');
+        // The same request with an explicit null must replay, not duplicate.
+        $this->postJson('/api/v1/expenses',$payload+['job_id'=>null])
+            ->assertCreated()->assertJsonPath('data.expense.id',$id);
+        $this->getJson('/api/v1/expenses/'.$id)
+            ->assertOk()->assertJsonPath('data.expense.job_id',null)
+            ->assertJsonCount(0,'data.receipts');
+        $this->assertDatabaseHas('job_expenses',[
+            'id'=>$id,'company_id'=>$company->id,'service_job_id'=>null,
+        ]);
+        $this->assertDatabaseCount('job_expenses',1);
+        $this->assertDatabaseCount('job_expense_receipts',0);
+        $this->postJson('/api/v1/expenses',array_merge($payload,[
+            'job_id'=>0,'request_key'=>'general-expense-invalid-job-001',
+        ]))->assertUnprocessable()->assertJsonValidationErrors('job_id');
+        $this->getJson('/api/v1/jobs/'.$job.'/expense-totals')
+            ->assertOk()->assertJsonPath('data.total_expenses_minor',0);
+    }
+
     public function test_precise_amount_job_totals_company_isolation_and_version_lock(): void
     {
         Storage::fake('local');
