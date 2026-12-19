@@ -59,7 +59,7 @@ class ClientController extends Controller
         return is_array($permissions) && in_array('documents.read', $permissions, true);
     }
 
-    private function profile(Client $client, bool $canReadJobs = false): array
+    private function profile(Client $client, bool $canReadJobs = false, bool $includeLogo = true): array
     {
         return [
             'id' => $client->id,
@@ -73,6 +73,8 @@ class ClientController extends Controller
             'email' => $client->email ?? '',
             'notes' => $client->notes ?? '',
             'vat_basis_points' => $client->vat_basis_points,
+            'has_logo' => $client->logo_data !== null,
+            ...($includeLogo ? ['logo_data' => $client->logo_data] : []),
             'source' => $client->source,
             'job_count' => $canReadJobs ? $client->serviceJobs()->count() : 0,
             'created_at' => $client->created_at?->toIso8601String(),
@@ -92,6 +94,7 @@ class ClientController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'notes' => ['nullable', 'string', 'max:15000'],
             'vat_basis_points' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10000'],
+            'logo_data' => \App\Support\DocumentLogo::rule(),
         ]);
         foreach (['full_name', 'company_name', 'address', 'phone_number', 'email',
             'notes', 'dialing_code', 'country_iso_code'] as $field) {
@@ -136,7 +139,7 @@ class ClientController extends Controller
         $page = $query->orderByDesc('id')->paginate((int) ($data['per_page'] ?? 50));
         $canReadJobs = $this->canReadJobs($request);
         return response()->json(['data' => [
-            'clients' => $page->getCollection()->map(fn (Client $client) => $this->profile($client, $canReadJobs))->values(),
+            'clients' => $page->getCollection()->map(fn (Client $client) => $this->profile($client, $canReadJobs, false))->values(),
             'pagination' => [
                 'page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),

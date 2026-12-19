@@ -72,7 +72,7 @@ final class InvoiceDocumentService
         return [
             'version'=>1,'company_id'=>(int)$company->id,
             'company_name'=>$company->name,'company_address'=>$company->address??'',
-            'company_logo'=>\App\Support\CompanyDocumentLogo::capture($company),
+            'company_logo'=>\App\Support\DocumentLogo::forDraft($invoice,$company),
             'locale'=>$locale,
             'pdf_style'=>\App\Support\CompanyPdfStyle::read((int)$company->id),
             'company_vat'=>$company->vat_number??'',

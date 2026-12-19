@@ -43,7 +43,7 @@ class ServiceQuoteController extends Controller
             ->with('items')->findOrFail($id);
     }
 
-    private function payload(ServiceQuote $quote, bool $includePhotoData = true): array
+    private function payload(ServiceQuote $quote, bool $includePhotoData = true, bool $includeLogo = true): array
     {
         $quote->loadMissing('items');
         return [
@@ -66,6 +66,8 @@ class ServiceQuoteController extends Controller
             'deposit_fixed_minor' => $quote->deposit_fixed_minor,
             'terms' => $quote->terms ?? '',
             'special_instructions' => $quote->special_instructions ?? '',
+            'logo_mode' => $quote->logo_mode ?? 'auto',
+            ...($includeLogo ? ['document_logo' => \App\Support\DocumentLogo::quote($quote, $quote->company)] : []),
             'payment_details' => $quote->payment_details,
             'source_method' => $quote->source_method,
             'status' => $quote->status,
@@ -139,6 +141,8 @@ class ServiceQuoteController extends Controller
             'deposit_fixed_minor' => ['sometimes','nullable','integer','between:0,100000000000000'],
             'terms' => ['nullable','string','max:20000'],
             'special_instructions' => ['sometimes','nullable','string','max:12000'],
+            'logo_mode' => ['sometimes', Rule::in(\App\Support\DocumentLogo::MODES)],
+            'document_logo' => \App\Support\DocumentLogo::rule(),
             'source_method' => ['nullable',Rule::in(['text','voice','handwrittenPhoto','manual'])],
             'payment_details' => ['nullable','array:iban,accountHolder,street,buildingNumber,postalCode,city,country,paymentReference,raastPayload'],
             'payment_details.*' => ['nullable','string','max:512'],
@@ -256,6 +260,7 @@ class ServiceQuoteController extends Controller
                 unset($data['payment_details']);
             }
             if ($quote === null) {
+                $data = array_merge($data, \App\Support\DocumentLogo::draft($company, isset($data['client_id']) ? (int)$data['client_id'] : null, $data));
                 $number = app(\App\Services\CompanyDocumentNumberService::class)
                     ->next((int)$company->id,'quote');
                 $quote = ServiceQuote::create(array_merge($data, [
@@ -285,6 +290,8 @@ class ServiceQuoteController extends Controller
                 if (array_key_exists('client_id',$data) && (int)$data['client_id'] !== (int)$quote->client_id && !array_key_exists('special_instructions',$data)) {
                     $data['special_instructions']=null;
                 }
+                $data = array_merge($data, \App\Support\DocumentLogo::draft($company,
+                    array_key_exists('client_id',$data) ? (isset($data['client_id']) ? (int)$data['client_id'] : null) : ($quote->client_id ? (int)$quote->client_id : null), $data, $quote));
                 // Immutable company, original author and reference remain server-owned.
                 $quote->update(array_merge($data, [
                     'updated_by'=>$request->user()->id,'revision'=>$quote->revision + 1,
@@ -315,7 +322,7 @@ class ServiceQuoteController extends Controller
                 unset($item['photos']);
                 $quote->items()->create(array_merge($item, ['position'=>$index+1, 'photo_paths'=>$paths]));
             }
-            $snapshot = $this->payload($quote->fresh()->load('items'), false);
+            $snapshot = $this->payload($quote->fresh()->load('items'), false, false);
             $quote->revisions()->create([
                 'revision'=>$quote->revision,'snapshot'=>$snapshot,
                 'actor_user_id'=>$request->user()->id,'created_at'=>now(),
@@ -351,7 +358,7 @@ class ServiceQuoteController extends Controller
         }
         $result = $query->paginate((int)($filters['per_page'] ?? 50));
         return response()->json(['data'=>[
-            'quotes'=>$result->getCollection()->map(fn($q)=>$this->payload($q))->values(),
+            'quotes'=>$result->getCollection()->map(fn($q)=>$this->payload($q, true, false))->values(),
             'pagination'=>['page'=>$result->currentPage(),
                 'last_page'=>$result->lastPage(),'total'=>$result->total()],
         ]]);
@@ -456,8 +463,8 @@ class ServiceQuoteController extends Controller
             }
             $item->revisions()->create([
                 'revision' => $item->revision,
-                'snapshot' => array_merge($this->payload($item->fresh()->load('items'), false), [
-                    'company_logo' => \App\Support\CompanyDocumentLogo::capture($company),
+                'snapshot' => array_merge($this->payload($item->fresh()->load('items'), false, false), [
+                    'company_logo' => \App\Support\DocumentLogo::forDraft($item, $company),
                 ]),
                 'actor_user_id' => $request->user()->id,
                 'created_at' => now(),

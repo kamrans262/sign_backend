@@ -94,6 +94,27 @@ class M4ClientManagementTest extends TestCase
         $this->getJson($base)->assertOk()->assertJsonCount(1,'data.notes'); // legacy profile note remains
     }
 
+    public function test_client_logo_validation_removal_and_tenant_scope(): void
+    {
+        $logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGMQS2oCIgAGBQH1EjZhBwAAAABJRU5ErkJggg==';
+        $owner=$this->account('logo-owner@example.test');
+        $company=$this->company($owner,'Branding');
+        $this->asTenant($owner,$company);
+        $id=$this->postJson('/api/v1/clients',$this->draft())->assertCreated()->json('data.client.id');
+        $url='/api/v1/clients/'.$id;
+        $this->patchJson($url,['logo_data'=>'data:image/svg+xml;base64,PHN2Zz4='])->assertUnprocessable();
+        $this->patchJson($url,['logo_data'=>$logo])->assertOk()
+            ->assertJsonPath('data.client.logo_data',$logo);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.client.logo_data',$logo);
+        $this->getJson('/api/v1/clients')->assertOk()->assertJsonPath('data.clients.0.has_logo',true)
+            ->assertJsonMissingPath('data.clients.0.logo_data');
+        $other=$this->account('logo-other@example.test');
+        $this->asTenant($other,$this->company($other,'Other company'));
+        $this->patchJson($url,['logo_data'=>null])->assertNotFound();
+        $this->asTenant($owner,$company);
+        $this->patchJson($url,['logo_data'=>null])->assertOk()->assertJsonPath('data.client.logo_data',null);
+    }
+
     public function test_client_vat_preference_distinguishes_inherited_zero_and_custom_rates(): void
     {
         $owner = $this->account('vat-owner@example.test');

@@ -16,7 +16,7 @@ final class M17InvoiceIssuanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function readyInvoice(bool $qrBilling=false, string $instructions=''): array
+    private function readyInvoice(bool $qrBilling=false, string $instructions='', ?string $logo=null): array
     {
         $owner=User::factory()->create(['is_active'=>true,'email_verified_at'=>now()]);
         $company=Company::create(['owner_user_id'=>$owner->id,'name'=>'Invoice Issue Works AG',
@@ -24,7 +24,7 @@ final class M17InvoiceIssuanceTest extends TestCase
         $company->users()->attach($owner->id,['role'=>'owner','status'=>'active']);
         $client=Client::create(['company_id'=>$company->id,
             'full_name'=>'Marie Dubois','email'=>'marie@example.test',
-            'source'=>'manual','address'=>'Rue de Genève 1, 1201 Genève, CH','company_name'=>'Example Customer SARL']);
+            'source'=>'manual','address'=>'Rue de Genève 1, 1201 Genève, CH','company_name'=>'Example Customer SARL','logo_data'=>$logo]);
         Sanctum::actingAs($owner);
         $this->withHeader('X-Company-Id',(string)$company->id);
         if($qrBilling){
@@ -48,6 +48,24 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->postJson('/api/v1/invoices/'.$id.'/approve',
             ['confirm'=>true,'lock_version'=>1])->assertOk();
         return [$owner,$company,$id];
+    }
+
+    public function test_client_logo_is_captured_and_not_changed_on_issued_invoice(): void
+    {
+        Storage::fake('local');
+        $logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGMQS2oCIgAGBQH1EjZhBwAAAABJRU5ErkJggg==';
+        [$owner,$company,$id]=$this->readyInvoice(false,'',$logo);
+        $url='/api/v1/invoices/'.$id;
+        $this->getJson($url)->assertOk()->assertJsonPath('data.invoice.document_logo',$logo);
+        $this->postJson($url.'/issue',['confirm'=>true])->assertOk();
+        $issue=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
+        $snapshot=json_decode($issue->snapshot,true,512,JSON_THROW_ON_ERROR);
+        $this->assertSame($logo,$snapshot['company_logo']);
+        $bytes=$this->get($url.'/pdf')->assertOk()->baseResponse->getContent();
+        $client=DB::table('service_invoices')->where('id',$id)->value('client_id');
+        $this->patchJson('/api/v1/clients/'.$client,['logo_data'=>null])->assertOk();
+        $this->getJson($url)->assertOk()->assertJsonPath('data.invoice.document_logo',$logo);
+        $this->get($url.'/pdf')->assertOk()->assertContent($bytes);
     }
 
     public function test_special_instructions_are_frozen_without_private_client_notes(): void

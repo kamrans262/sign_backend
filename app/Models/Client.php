@@ -14,8 +14,10 @@ class Client extends Model
         'company_id', 'full_name', 'company_name', 'address',
         'country_iso_code', 'dialing_code', 'phone_number',
         'email', 'notes', 'source', 'request_key', 'request_fingerprint',
-        'vat_basis_points',
+        'vat_basis_points', 'logo_data',
     ];
+
+    protected $hidden = ['logo_data'];
 
     protected $casts = ['vat_basis_points' => 'integer'];
 

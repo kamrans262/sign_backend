@@ -63,6 +63,38 @@ class M6ServiceQuoteManagementTest extends TestCase
         ];
     }
 
+    public function test_document_logo_priority_and_frozen_quote_pdf(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $owner=$this->owner('quote-logo@example.test');
+        $company=$this->company($owner,'Issuer');
+        $client=$this->client($company);
+        $clientLogo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGMQS2oCIgAGBQH1EjZhBwAAAABJRU5ErkJggg==';
+        $customLogo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGO4nqoBRAALIQLJqqaHHAAAAABJRU5ErkJggg==';
+        $client->update(['logo_data'=>$clientLogo]);
+        $company->logo_path='company-private/'.$company->id.'/logo-test.png';
+        $company->save();
+        \Illuminate\Support\Facades\Storage::disk('local')->put($company->logo_path,
+            \App\Support\CompanyDocumentLogo::decode($customLogo)['bytes']);
+        $this->asTenant($owner,$company);
+        $draft=$this->draft($client);
+        $id=$this->postJson('/api/v1/quotes',$draft)->assertCreated()
+            ->assertJsonPath('data.quote.document_logo',$clientLogo)->json('data.quote.id');
+        $url='/api/v1/quotes/'.$id;
+        $this->patchJson($url,$draft+['logo_mode'=>'company'])->assertOk()
+            ->assertJsonPath('data.quote.document_logo',$customLogo);
+        $this->patchJson($url,$draft+['logo_mode'=>'custom','document_logo'=>'bad'])->assertUnprocessable();
+        $this->patchJson($url,$draft+['logo_mode'=>'custom','document_logo'=>$clientLogo])->assertOk()
+            ->assertJsonPath('data.quote.document_logo',$clientLogo);
+        $bytes=$this->get($url.'/review-pdf?revision=3&lang=en')->assertOk()->baseResponse->getContent();
+        $client->update(['logo_data'=>$customLogo]);
+        $this->post($url.'/approve',['confirmed'=>'1','expected_revision'=>3,
+            'file'=>UploadedFile::fake()->createWithContent('quote.pdf',$bytes)],['Accept'=>'application/json'])
+            ->assertOk()->assertJsonPath('data.quote.document_logo',$clientLogo);
+        $this->get($url.'/approved-pdf')->assertOk()->assertContent($bytes);
+        $this->assertSame($clientLogo,\App\Support\CompanyDocumentLogo::forApprovedQuote(ServiceQuote::findOrFail($id)));
+    }
+
     public function test_only_explicit_special_instructions_are_visible_on_customer_quote(): void
     {
         $owner=$this->owner('quote-instructions@example.test');

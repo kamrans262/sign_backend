@@ -206,6 +206,8 @@ class ServiceQuoteController extends Controller
         unset($data['items'],$data['expected_revision']);
         return DB::transaction(function () use ($request,$quote,$data,$items,$expectedRevision):ServiceQuote {
             if (!$quote) {
+                $data=array_merge($data,\App\Support\DocumentLogo::draft(Company::findOrFail($data['company_id']),
+                    isset($data['client_id']) ? (int)$data['client_id'] : null, []));
                 $quote=ServiceQuote::create(array_merge($data,[
                     'created_by'=>$request->user()->id,
                     'updated_by'=>$request->user()->id,
@@ -220,6 +222,8 @@ class ServiceQuoteController extends Controller
                     abort(409,'This quote changed in another session. Reload it.');
                 }
                 abort_unless($quote->status==='draft',409);
+                $data=array_merge($data,\App\Support\DocumentLogo::draft(Company::findOrFail($data['company_id']??$quote->company_id),
+                    array_key_exists('client_id',$data) ? (isset($data['client_id']) ? (int)$data['client_id'] : null) : ($quote->client_id ? (int)$quote->client_id : null), [], $quote));
                 $quote->update(array_merge($data,['updated_by'=>$request->user()->id,
                     'revision'=>$quote->revision+1]));
                 // The legacy admin form has no photo editor; preserve item attachments.
@@ -317,7 +321,9 @@ class ServiceQuoteController extends Controller
                 ]);
             }
             $target->revisions()->create([
-                'revision'=>$target->revision,'snapshot'=>$target->fresh()->load('items')->toArray(),
+                'revision'=>$target->revision,'snapshot'=>array_merge($target->fresh()->load('items')->toArray(), [
+                    'company_logo'=>\App\Support\DocumentLogo::forDraft($target,Company::findOrFail($target->company_id)),
+                ]),
                 'actor_user_id'=>$request->user()->id,'created_at'=>now(),
             ]);
             AuditLogger::record('admin.quote.approved',$request->user(),$target,

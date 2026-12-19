@@ -62,7 +62,7 @@ final class InvoiceService
         return [$deposits,$paid];
     }
 
-    public function payload(object $row): array
+    public function payload(object $row, bool $includeLogo = false): array
     {
         [$deposits,$paid]=$this->sums((int)$row->company_id,(int)$row->id);
         $total=(int)$row->total_minor;
@@ -98,6 +98,8 @@ final class InvoiceService
             'payment_details'=>empty($row->payment_details)?null:json_decode($row->payment_details,true,flags:JSON_THROW_ON_ERROR),
             'notes'=>$row->notes??'','terms'=>$row->terms??'',
             'special_instructions'=>$row->special_instructions??'',
+            'logo_mode'=>$row->logo_mode??'auto',
+            ...($includeLogo ? ['document_logo'=>\App\Support\DocumentLogo::invoice($row, Company::findOrFail($row->company_id))] : []),
             'vat_basis_points'=>(int)$row->vat_basis_points,
             'subtotal_minor'=>(int)$row->subtotal_minor,
             'vat_minor'=>(int)$row->vat_minor,'total_minor'=>$total,
@@ -287,7 +289,7 @@ final class InvoiceService
     public function detail(int $company,int $invoice): array
     {
         $r=$this->find($company,$invoice);
-        return ['invoice'=>$this->payload($r),'items'=>$this->items($company,$invoice),
+        return ['invoice'=>$this->payload($r,true),'items'=>$this->items($company,$invoice),
             'payments'=>$this->payments($company,$invoice),
             'history'=>$this->history($company,$invoice),
             'attachments'=>$this->attachments($company,$invoice),
@@ -350,6 +352,8 @@ final class InvoiceService
             'notes'=>['nullable','string','max:12000'],
             'terms'=>['nullable','string','max:12000'],
             'special_instructions'=>['sometimes','nullable','string','max:12000'],
+            'logo_mode'=>['sometimes',Rule::in(\App\Support\DocumentLogo::MODES)],
+            'document_logo'=>\App\Support\DocumentLogo::rule(),
             'items'=>['required','array','min:1','max:100'],
             'items.*.description'=>['required','string','max:1000'],
             'items.*.quantity'=>['required','integer','between:1,100000'],
@@ -399,6 +403,7 @@ final class InvoiceService
             trim((string)($fields['terms']??'')),array_values($fields['addenda_ids']??[]),$items,$alloc,
             ...($copyQuotePhotos?['copy_quote_photos']:[]),
             ...(trim((string)($fields['special_instructions']??''))!==''?['special_instructions',trim((string)$fields['special_instructions'])]:[]),
+            ...(isset($fields['logo_mode'])&&$fields['logo_mode']!=='auto'?['logo_mode',$fields['logo_mode'],$fields['document_logo']??null]:[]),
         ],JSON_THROW_ON_ERROR));
         $actor=$request->user()?->id;
         $replayed=false;
@@ -483,6 +488,7 @@ final class InvoiceService
                 'updated_at'=>now(),'updated_by'=>$actor,
             ];
             if($id===null){
+                $value=array_merge($value,\App\Support\DocumentLogo::draft($company,(int)$clientId,$fields));
                 $qrSettings=\App\Support\CompanyQrBilling::read((int)$company->id);
                 $payment=\App\Support\CompanyQrBilling::payment($qrSettings);
                 // CHF-only invoice accounting cannot request a PKR payment.
@@ -533,6 +539,7 @@ final class InvoiceService
                 abort_unless($invoiceNumber===$old->invoice_number,409,
                     'Invoice number is stable after creation.');
                 $created=$id;
+                $value=array_merge($value,\App\Support\DocumentLogo::draft($company,(int)$clientId,$fields,$old));
                 if ((int)$old->client_id !== (int)$clientId && !array_key_exists('special_instructions',$value)) $value['special_instructions']=null;
                 // Preserve the original account on an existing invoice, including a disabled/empty account.
                 $value['iban']=$old->iban;
@@ -626,7 +633,7 @@ final class InvoiceService
         }
         if(!$replayed)AuditLogger::record($id===null?'invoices.created':'invoices.updated',
             $request->user(),null,$company,['invoice_id'=>$saved->id],$request);
-        return $this->payload($saved);
+        return $this->payload($saved,true);
     }
 
     public function applyQrBilling(Request $request,Company $company,int $id): array
