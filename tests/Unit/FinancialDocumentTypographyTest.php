@@ -19,6 +19,36 @@ final class FinancialDocumentTypographyTest extends TestCase
         $this->assertSame('Foto allegate',$locale::text('Attached Photos','it'));
     }
 
+    public function test_document_brand_credit_is_localized_and_uses_no_content_height(): void
+    {
+        $locale=\App\Support\AppLocale::class;
+        $this->assertSame('Facture éditée par',$locale::text('Invoice created by','fr'));
+        $this->assertSame('Devis édité par',$locale::text('Quotation created by','fr'));
+        $this->assertSame('Rechnung erstellt mit',$locale::text('Invoice created by','de'));
+        $this->assertSame('Preventivo creato con',$locale::text('Quotation created by','it'));
+
+        foreach([175.0,286.0] as $y){
+            $pdf=new \App\Services\Sign2DigitalInvoicePdfCanvas('P','mm','A4');
+            $pdf->SetCompression(false);
+            $pdf->SetAutoPageBreak(true,Style::MARGIN);
+            $pdf->AddPage();
+            $pdf->SetXY(20,170);
+            $pdf->brandCredit('Quotation created by',public_path('admin-assets/logo.png'),$y);
+            $this->assertSame(1,$pdf->PageNo());
+            $this->assertEqualsWithDelta(20,$pdf->GetX(),.001);
+            $this->assertEqualsWithDelta(170,$pdf->GetY(),.001);
+            $bytes=$pdf->Output('S');
+            $this->assertStringContainsString('Quotation created by',$bytes);
+            $this->assertStringContainsString('/Subtype /Image',$bytes);
+        }
+        $pdf=new \App\Services\Sign2DigitalInvoicePdfCanvas('P','mm','A4');
+        $pdf->SetCompression(false);
+        $pdf->AddPage();
+        $pdf->brandCredit('Invoice created by',public_path('missing-brand-logo.png'),286);
+        $this->assertStringContainsString('Invoice created by Sign2Digital',$pdf->Output('S'));
+        $this->assertSame(1,$pdf->PageNo());
+    }
+
     public function test_preview_typography_and_pdf_use_same_tokens_and_physical_units(): void
     {
         $this->assertSame(13.5,Style::points(Style::TITLE));

@@ -268,6 +268,8 @@ final class AppLocale
         'Page' => ['fr'=>'Page','de'=>'Seite','it'=>'Pagina'],
         'Attached Photos' => ['fr'=>'Photos jointes','de'=>'Beigefügte Fotos','it'=>'Foto allegate'],
         'Consent reference' => ['fr'=>'Référence du consentement','de'=>'Einwilligungsreferenz','it'=>'Riferimento del consenso'],
+        'Invoice created by' => ['fr'=>'Facture éditée par','de'=>'Rechnung erstellt mit','it'=>'Fattura creata con'],
+        'Quotation created by' => ['fr'=>'Devis édité par','de'=>'Offerte erstellt mit','it'=>'Preventivo creato con'],
         'Payment Details' => ['fr'=>'Détails de paiement','de'=>'Zahlungsdetails','it'=>'Dettagli di pagamento'],
         'Payment QR unavailable' => ['fr'=>'QR de paiement indisponible','de'=>'Zahlungs-QR nicht verfügbar','it'=>'QR pagamento non disponibile'],
         'Deposit Paid' => ['fr'=>'Acompte payé','de'=>'Anzahlung bezahlt','it'=>'Acconto versato'],

@@ -335,10 +335,25 @@ final class FinancialDocumentPdfRenderer
             $pdf->MultiCell($cardWidth,5,self::label($terms,max(650,mb_strlen($terms))));
         }
 
-        // Official full-width 210 x 105 mm payment part must be the last
-        // content on the final invoice page. Terms stay above the cut line.
+        // Brand credit belongs to the document, not the detachable Swiss
+        // payment strip. Use existing bottom whitespace without adding a
+        // footer-only page or changing the body margins.
+        $credit=$t($isQuote?'Quotation created by':'Invoice created by');
+        $brandLogo=public_path('admin-assets/logo.png');
+        if($paymentQr!==null && $pdf->GetY()<=174){
+            // Keep 1 mm above the 6 mm credit, then the existing 7 mm
+            // payment heading within the QR integration limit (182 mm).
+            $pdf->brandCredit($credit,$brandLogo,175);
+            $pdf->SetY(182);
+        }else{
+            $pdf->brandCredit($credit,$brandLogo,$pdf->GetPageHeight()-11);
+            // If the content and credit won't fit above the QR cut line,
+            // preserve the credit on the document page and move only the
+            // payment part to the next page, as in the existing QR layout.
+            if($paymentQr!==null)$pdf->SetY(max(183,$pdf->GetY()));
+        }
+        // Official full-width 210 x 105 mm payment part must remain last.
         if($paymentQr!==null){
-            if(!$isQuote)$pdf->Ln($sectionGap);
             \App\Support\SwissPaymentQr::appendPaymentPart($pdf,$paymentQr,$lang,true);
         }
         $bytes=$pdf->Output('S');

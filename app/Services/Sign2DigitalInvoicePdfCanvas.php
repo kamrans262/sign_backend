@@ -29,6 +29,31 @@ final class Sign2DigitalInvoicePdfCanvas extends SwissQrPdfCanvas
         return $lines?:[''];
     }
 
+    /** A single, centered 6 mm credit row. Absolute coordinates do not
+     * consume content height or trigger FPDF's automatic page break. */
+    public function brandCredit(string $credit,string $logo,float $y): void
+    {
+        $this->SetFont('Helvetica','',7.5);
+        $this->SetTextColor(102,112,133);
+        $size=is_readable($logo)?@getimagesize($logo):false;
+        if(is_array($size)&&$size[0]>0&&$size[1]>0&&$size['mime']==='image/png'){
+            $height=6.0;
+            $width=$height*$size[0]/$size[1];
+            $textWidth=$this->GetStringWidth($credit);
+            // The source wordmark already contains its own white padding.
+            $gap=.5;
+            $x=($this->GetPageWidth()-$textWidth-$gap-$width)/2;
+            try{
+                $this->Image($logo,$x+$textWidth+$gap,$y,$width,$height,'PNG');
+                $this->Text($x,$y+3.85,$credit);
+                return;
+            }catch(\Throwable $e){report($e);}
+        }
+        // The credit remains readable even if the static logo is unavailable.
+        $credit.=' Sign2Digital';
+        $this->Text(($this->GetPageWidth()-$this->GetStringWidth($credit))/2,$y+3.85,$credit);
+    }
+
     private function curve(float $x1, float $y1, float $x2, float $y2,
         float $x3, float $y3): void
     {
