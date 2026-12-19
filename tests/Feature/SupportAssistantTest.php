@@ -148,7 +148,53 @@ final class SupportAssistantTest extends TestCase
                 ->assertJsonPath('data.answer', 'Open Documents and create a quote.')
                 ->assertJsonPath('data.screen', 'documents')
                 ->assertJsonPath('data.sample_prompt',
-                    'Create a quotation for installing three wooden doors at CHF 450 each. Add CHF 150 transportation, 8.1% VAT and a 30% deposit.');
+                    'Create a quotation for installing three wooden doors at CHF 450 each. Add CHF 150 transportation and check the VAT rate before sending.');
+    }
+
+    public function test_known_product_questions_override_plausible_wrong_model_answers(): void
+    {
+        $this->login();
+        config()->set('services.openai.key', 'test-server-only-key');
+        Http::fake(['api.openai.com/*' => Http::response([
+            'choices' => [['message' => ['content' => json_encode([
+                'answer' => 'Open **Settings** or contact support. You cannot attach photos or signatures.',
+                'screen' => 'support',
+            ])]]],
+        ], 200)]);
+
+        $cases = [
+            ['How do I change language?', 'Preferences > Language', 'settings'],
+            ['How do I change currency?', 'App Settings > Default Currency', 'settings'],
+            ['Where can I set VAT?', 'VAT row', 'settings'],
+            ['Can I make a quote, attach a photo and have the customer sign in the same PDF?',
+                'final signed PDF contains the quote', null],
+            ['How do I send a quote to the customer?', 'automatically', null],
+        ];
+        foreach ($cases as [$question, $phrase, $screen]) {
+            $response = $this->postJson('/api/v1/support/assistant', [
+                'message' => $question, 'screen' => 'home',
+            ])->assertOk()->assertJsonPath('data.screen', $screen);
+            $this->assertStringContainsString($phrase, $response->json('data.answer'));
+            $this->assertStringNotContainsString('**', $response->json('data.answer'));
+        }
+        Http::assertSent(fn ($request) => str_contains($request->body(),
+            'Send to Customer') && str_contains($request->body(), 'Default Currency'));
+    }
+
+    public function test_unknown_question_keeps_model_answer_but_strips_raw_markdown(): void
+    {
+        $this->login();
+        config()->set('services.openai.key', 'test-server-only-key');
+        Http::fake(['api.openai.com/*' => Http::response([
+            'choices' => [['message' => ['content' => json_encode([
+                'answer' => 'Open **Help & Support**.', 'screen' => 'support',
+            ])]]],
+        ], 200)]);
+        $this->postJson('/api/v1/support/assistant', [
+            'message' => 'How can I report a problem?',
+        ])->assertOk()
+            ->assertJsonPath('data.answer', 'Open Help & Support.')
+            ->assertJsonPath('data.screen', 'support');
     }
 
     public function test_voice_transcription_requires_real_m4a_and_never_uploads_invalid_bytes(): void
