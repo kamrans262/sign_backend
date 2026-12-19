@@ -99,6 +99,7 @@ final class InvoiceDocumentService
             'email_context'=>InvoiceEmailContent::sourceContext($invoice,$items),
             'photos'=>array_values(array_filter($detail['attachments'],fn($a)=>in_array($a['mime_type'],['image/jpeg','image/png'],true))),
             'notes'=>$record['notes'],'terms'=>\App\Support\AppLocale::invoiceTermsForDocument($record['terms'],$locale),
+            'special_instructions'=>$record['special_instructions']??'',
             'approved_at'=>$invoice->approved_at,
         ];
     }
@@ -298,7 +299,7 @@ final class InvoiceDocumentService
             'client_email','billing_address','invoice_date','due_date','currency',
             'iban','items','subtotal_minor','vat_minor','vat_basis_points',
             'total_minor','deposit_paid_minor','received_minor','amount_due_at_issue_minor',
-            'terms','notes','job','job_reference',
+            'terms','notes','special_instructions','job','job_reference',
         ]));
         $details['payment_details']=\App\Support\SwissPaymentQr::withFrozenDebtor($s['payment_details']??null,
             (string)($s['client_name']??''),(string)($s['billing_address']??''));

@@ -97,6 +97,9 @@
       <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
       <p>{{ trim((string) $quote->terms) === '' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $quote->terms }}</p>
     </section>
+    @if(!empty($quote->special_instructions))
+    <section class="terms-section"><h2>{{ \App\Support\PublicPageText::tr('Special Instructions') }}</h2><p>{{ $quote->special_instructions }}</p></section>
+    @endif
     @if(isset($signing) && isset($signingToken))
       @include('public.signing-form')
     @endif

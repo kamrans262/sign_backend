@@ -335,6 +335,20 @@ final class FinancialDocumentPdfRenderer
             $pdf->MultiCell($cardWidth,5,self::label($terms,max(650,mb_strlen($terms))));
         }
 
+        // Only instructions explicitly copied or written into this document
+        // are public. Private client notes are never looked up by the renderer.
+        $instructions=trim((string)($s['special_instructions']??''));
+        if($instructions!==''){
+            $pdf->Ln($sectionGap);
+            $sectionStart(7+$headingGap+10);
+            $heading($t('Special Instructions'));
+            if($headingGap>0)$pdf->Ln($headingGap);
+            $pdf->SetX($pageInset);
+            $pdf->SetTextColor(...$ink);
+            FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::BODY);
+            $pdf->MultiCell($cardWidth,5,self::label($instructions,max(650,mb_strlen($instructions))));
+        }
+
         // Brand credit belongs to the document, not the detachable Swiss
         // payment strip. Use existing bottom whitespace without adding a
         // footer-only page or changing the body margins.

@@ -97,6 +97,7 @@ final class InvoiceService
             'currency'=>'CHF','iban'=>$row->iban??'',
             'payment_details'=>empty($row->payment_details)?null:json_decode($row->payment_details,true,flags:JSON_THROW_ON_ERROR),
             'notes'=>$row->notes??'','terms'=>$row->terms??'',
+            'special_instructions'=>$row->special_instructions??'',
             'vat_basis_points'=>(int)$row->vat_basis_points,
             'subtotal_minor'=>(int)$row->subtotal_minor,
             'vat_minor'=>(int)$row->vat_minor,'total_minor'=>$total,
@@ -348,6 +349,7 @@ final class InvoiceService
             'iban'=>['nullable','string','max:64'],
             'notes'=>['nullable','string','max:12000'],
             'terms'=>['nullable','string','max:12000'],
+            'special_instructions'=>['sometimes','nullable','string','max:12000'],
             'items'=>['required','array','min:1','max:100'],
             'items.*.description'=>['required','string','max:1000'],
             'items.*.quantity'=>['required','integer','between:1,100000'],
@@ -396,6 +398,7 @@ final class InvoiceService
             trim((string)($fields['iban']??'')),trim((string)($fields['notes']??'')),
             trim((string)($fields['terms']??'')),array_values($fields['addenda_ids']??[]),$items,$alloc,
             ...($copyQuotePhotos?['copy_quote_photos']:[]),
+            ...(trim((string)($fields['special_instructions']??''))!==''?['special_instructions',trim((string)$fields['special_instructions'])]:[]),
         ],JSON_THROW_ON_ERROR));
         $actor=$request->user()?->id;
         $replayed=false;
@@ -475,6 +478,8 @@ final class InvoiceService
                 'iban'=>trim((string)($fields['iban']??''))?:null,
                 'notes'=>trim((string)($fields['notes']??''))?:null,
                 'terms'=>trim((string)($fields['terms']??''))?:null,
+                ...(array_key_exists('special_instructions',$fields)
+                    ? ['special_instructions'=>trim((string)$fields['special_instructions'])] : []),
                 'updated_at'=>now(),'updated_by'=>$actor,
             ];
             if($id===null){
@@ -528,6 +533,7 @@ final class InvoiceService
                 abort_unless($invoiceNumber===$old->invoice_number,409,
                     'Invoice number is stable after creation.');
                 $created=$id;
+                if ((int)$old->client_id !== (int)$clientId && !array_key_exists('special_instructions',$value)) $value['special_instructions']=null;
                 // Preserve the original account on an existing invoice, including a disabled/empty account.
                 $value['iban']=$old->iban;
                 if($job===null && $quote===null && !empty($old->payment_details)){

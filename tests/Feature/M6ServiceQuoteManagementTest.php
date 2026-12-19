@@ -63,6 +63,26 @@ class M6ServiceQuoteManagementTest extends TestCase
         ];
     }
 
+    public function test_only_explicit_special_instructions_are_visible_on_customer_quote(): void
+    {
+        $owner=$this->owner('quote-instructions@example.test');
+        $company=$this->company($owner,'Instructions');
+        $client=$this->client($company);
+        $this->asTenant($owner,$company);
+        $this->postJson('/api/v1/clients/'.$client->id.'/notes',['body'=>'Private access code'])->assertCreated();
+        $draft=$this->draft($client);
+        $draft['special_instructions']='Call before arrival.';
+        $id=$this->postJson('/api/v1/quotes',$draft)->assertCreated()
+            ->assertJsonPath('data.quote.special_instructions','Call before arrival.')->json('data.quote.id');
+        $url='/api/v1/quotes/'.$id;
+        $this->getJson($url)->assertOk()->assertJsonPath('data.quote.special_instructions','Call before arrival.');
+        unset($draft['special_instructions']);
+        $this->patchJson($url,$draft)->assertOk()->assertJsonPath('data.quote.special_instructions','Call before arrival.');
+        $this->postJson($url.'/approve',['confirmed'=>true])->assertOk();
+        $link=$this->postJson($url.'/share',['method'=>'secure_link'])->assertOk()->json('data.secure_link');
+        $this->get($link)->assertOk()->assertSee('Call before arrival.')->assertDontSee('Private access code');
+    }
+
     public function test_shared_official_quote_pdf_is_revision_bound_and_frozen_exactly(): void
     {
         \Illuminate\Support\Facades\Storage::fake('local');

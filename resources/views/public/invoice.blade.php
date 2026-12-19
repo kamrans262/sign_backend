@@ -131,6 +131,9 @@
     <h2>{{ \App\Support\PublicPageText::tr('General Terms & Conditions') }}</h2>
     <p>{{ trim((string)$details['terms'])==='' ? \App\Support\PublicPageText::tr('No terms and conditions have been provided.') : $details['terms'] }}</p>
   </section>
+  @if(!empty($details['special_instructions']))
+  <section class="terms-section"><h2>{{ \App\Support\PublicPageText::tr('Special Instructions') }}</h2><p>{{ $details['special_instructions'] }}</p></section>
+  @endif
   @if(!empty($details['customer_signed_at']))
   <div class="invoice-download-actions">
     <a class="invoice-pdf-link" href="{{ route('invoices.customer.pdf',['token'=>$token,'lang'=>\App\Support\AppLocale::current()]) }}" target="_blank" rel="noopener noreferrer">{{ \App\Support\PublicPageText::tr('View PDF') }}</a>

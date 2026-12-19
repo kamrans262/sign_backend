@@ -64,6 +64,36 @@ class M4ClientManagementTest extends TestCase
         ];
     }
 
+    public function test_private_client_notes_can_be_managed_and_are_scoped_to_the_client_and_company(): void
+    {
+        $owner=$this->account('notes-owner@example.test');
+        $company=$this->company($owner,'Notes');
+        $this->asTenant($owner,$company);
+        $one=$this->postJson('/api/v1/clients',$this->draft('One'))->assertCreated()->json('data.client.id');
+        $two=$this->postJson('/api/v1/clients',$this->draft('Two'))->assertCreated()->json('data.client.id');
+        $base='/api/v1/clients/'.$one.'/notes';
+        $this->postJson($base,['body'=>' '])->assertUnprocessable();
+        $id=$this->postJson($base,['body'=>'Call before visiting.'])->assertCreated()
+            ->assertJsonPath('data.note.description','Call before visiting.')->json('data.note.id');
+        $note=(int)str_replace('client-note-entry-','',$id);
+        $this->getJson($base)->assertOk()->assertJsonPath('data.notes.0.id',$id);
+        $this->getJson('/api/v1/clients/'.$one)->assertOk()->assertJsonPath('data.notes_history.0.id',$id);
+        $this->patchJson('/api/v1/clients/'.$two.'/notes/'.$note,['body'=>'Wrong client'])->assertNotFound();
+        $this->patchJson($base.'/'.$note,['body'=>'Call first.'])->assertOk()->assertJsonPath('data.note.description','Call first.');
+        $reader=$this->account('notes-reader@example.test');
+        $company->users()->attach($reader->id,['role'=>'member','status'=>'active','permissions'=>json_encode(['clients.read'])]);
+        $this->asTenant($reader,$company);
+        $this->getJson($base)->assertOk();
+        $this->deleteJson($base.'/'.$note)->assertForbidden();
+        $other=$this->account('notes-other@example.test');
+        $otherCompany=$this->company($other,'Other Notes');
+        $this->asTenant($other,$otherCompany);
+        $this->getJson($base)->assertNotFound();
+        $this->asTenant($owner,$company);
+        $this->deleteJson($base.'/'.$note)->assertOk();
+        $this->getJson($base)->assertOk()->assertJsonCount(1,'data.notes'); // legacy profile note remains
+    }
+
     public function test_client_vat_preference_distinguishes_inherited_zero_and_custom_rates(): void
     {
         $owner = $this->account('vat-owner@example.test');

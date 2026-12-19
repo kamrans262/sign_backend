@@ -214,19 +214,99 @@ class ClientController extends Controller
                     'job_id' => (int) $note->service_job_id,
                 ])->values()
             : collect();
-        if (trim((string) $target->notes) !== '') {
-            $notes->prepend([
-                'id' => 'client-note-'.$target->id, 'title' => 'Client note',
-                'description' => $target->notes,
-                'created_at' => $target->updated_at?->toIso8601String(),
-                'job_id' => null,
-            ]);
-        }
+        $notes = $this->clientNotes($target)->concat($notes)->values();
         return response()->json(['data' => [
             'client' => $this->profile($target, $canReadJobs),
             'jobs' => $jobs, 'quotes' => $quotes, 'documents' => $documents,
             'invoices' => $invoices, 'notes_history' => $notes,
         ]], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    private function noteQuery(Client $client)
+    {
+        return DB::table('client_notes')->where('company_id', $client->company_id)
+            ->where('client_id', $client->id);
+    }
+
+    private function noteRecord(object $note): array
+    {
+        return [
+            'id' => 'client-note-entry-'.$note->id,
+            'title' => 'Client note', 'description' => $note->body,
+            'created_at' => $note->created_at, 'job_id' => null,
+        ];
+    }
+
+    private function clientNotes(Client $client): \Illuminate\Support\Collection
+    {
+        $notes = $this->noteQuery($client)->latest('id')->get()
+            ->map(fn ($note) => $this->noteRecord($note));
+        // Preserve the older single profile note without duplicating or
+        // migrating it. It remains editable using existing Edit Client.
+        if (trim((string) $client->notes) !== '') {
+            $notes->push([
+                'id' => 'client-note-'.$client->id, 'title' => 'Client note',
+                'description' => $client->notes,
+                'created_at' => $client->updated_at?->toIso8601String(),
+                'job_id' => null,
+            ]);
+        }
+        return $notes->values();
+    }
+
+    public function listNotes(Request $request, int $client): JsonResponse
+    {
+        $target = $this->scoped($request, $client);
+        return response()->json(['data' => [
+            'company_id' => (int) $target->company_id,
+            'client_id' => (int) $target->id,
+            'notes' => $this->clientNotes($target),
+        ]], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    private function noteBody(Request $request): string
+    {
+        $data = $request->validate(['body' => ['required','string','max:4000']]);
+        $body = trim($data['body']);
+        if ($body === '') throw ValidationException::withMessages(['body' => 'Enter a note.']);
+        return $body;
+    }
+
+    public function createNote(Request $request, int $client): JsonResponse
+    {
+        $target = $this->scoped($request, $client);
+        $body = $this->noteBody($request);
+        $id = DB::table('client_notes')->insertGetId([
+            'company_id' => $target->company_id, 'client_id' => $target->id,
+            'body' => $body, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        AuditLogger::record('mobile.client.note.created', $request->user(), $target,
+            $this->company($request), metadata: ['note_id' => $id], request: $request);
+        return response()->json(['data' => [
+            'note' => $this->noteRecord($this->noteQuery($target)->where('id',$id)->firstOrFail()),
+        ]], 201, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function updateNote(Request $request, int $client, int $note): JsonResponse
+    {
+        $target = $this->scoped($request, $client);
+        $body = $this->noteBody($request);
+        $this->noteQuery($target)->where('id',$note)->firstOrFail();
+        $this->noteQuery($target)->where('id',$note)->update(['body'=>$body,'updated_at'=>now()]);
+        AuditLogger::record('mobile.client.note.updated', $request->user(), $target,
+            $this->company($request), metadata: ['note_id' => $note], request: $request);
+        return response()->json(['data' => [
+            'note' => $this->noteRecord($this->noteQuery($target)->where('id',$note)->firstOrFail()),
+        ]], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function deleteNote(Request $request, int $client, int $note): JsonResponse
+    {
+        $target = $this->scoped($request, $client);
+        abort_unless($this->noteQuery($target)->where('id',$note)->delete() === 1,404);
+        AuditLogger::record('mobile.client.note.deleted', $request->user(), $target,
+            $this->company($request), metadata: ['note_id' => $note], request: $request);
+        return response()->json(['message' => 'Client note deleted.']);
     }
 
     public function store(Request $request): JsonResponse

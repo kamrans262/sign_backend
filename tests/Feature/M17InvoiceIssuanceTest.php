@@ -16,7 +16,7 @@ final class M17InvoiceIssuanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function readyInvoice(bool $qrBilling=false): array
+    private function readyInvoice(bool $qrBilling=false, string $instructions=''): array
     {
         $owner=User::factory()->create(['is_active'=>true,'email_verified_at'=>now()]);
         $company=Company::create(['owner_user_id'=>$owner->id,'name'=>'Invoice Issue Works AG',
@@ -42,11 +42,30 @@ final class M17InvoiceIssuanceTest extends TestCase
             'job_id'=>$job,'invoice_type'=>'final',
             'invoice_date'=>'2026-11-05','due_date'=>'2026-12-05',
             'vat_basis_points'=>810,'iban'=>'CH9300762011623852957',
+            ...($instructions!==''?['special_instructions'=>$instructions]:[]),
             'items'=>[['description'=>'Door fitting','quantity'=>2,'unit_price_minor'=>12000]],
         ])->assertCreated()->json('data.invoice.id');
         $this->postJson('/api/v1/invoices/'.$id.'/approve',
             ['confirm'=>true,'lock_version'=>1])->assertOk();
         return [$owner,$company,$id];
+    }
+
+    public function test_special_instructions_are_frozen_without_private_client_notes(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice(false,'Call before arrival.');
+        $url='/api/v1/invoices/'.$id;
+        $client=DB::table('service_invoices')->where('id',$id)->value('client_id');
+        $this->postJson('/api/v1/clients/'.$client.'/notes',['body'=>'Private access code'])->assertCreated();
+        $this->getJson($url)->assertOk()->assertJsonPath('data.invoice.special_instructions','Call before arrival.');
+        $this->postJson($url.'/issue',['confirm'=>true])->assertOk();
+        $issue=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->first();
+        $snapshot=json_decode($issue->snapshot,true,512,JSON_THROW_ON_ERROR);
+        $this->assertSame('Call before arrival.',$snapshot['special_instructions']);
+        $this->assertStringNotContainsString('Private access code',$issue->snapshot);
+        $link=$this->postJson($url.'/customer-link')->assertOk()->json('data.secure_link');
+        $this->get((string)parse_url($link,PHP_URL_PATH))->assertOk()
+            ->assertSee('Call before arrival.')->assertDontSee('Private access code');
     }
 
     public function test_pdf_styles_are_company_scoped_and_frozen_with_invoice(): void

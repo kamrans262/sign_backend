@@ -65,6 +65,7 @@ class ServiceQuoteController extends Controller
             'deposit_basis_points' => $quote->deposit_basis_points,
             'deposit_fixed_minor' => $quote->deposit_fixed_minor,
             'terms' => $quote->terms ?? '',
+            'special_instructions' => $quote->special_instructions ?? '',
             'payment_details' => $quote->payment_details,
             'source_method' => $quote->source_method,
             'status' => $quote->status,
@@ -137,6 +138,7 @@ class ServiceQuoteController extends Controller
             'deposit_basis_points' => ['required','integer','between:0,10000'],
             'deposit_fixed_minor' => ['sometimes','nullable','integer','between:0,100000000000000'],
             'terms' => ['nullable','string','max:20000'],
+            'special_instructions' => ['sometimes','nullable','string','max:12000'],
             'source_method' => ['nullable',Rule::in(['text','voice','handwrittenPhoto','manual'])],
             'payment_details' => ['nullable','array:iban,accountHolder,street,buildingNumber,postalCode,city,country,paymentReference,raastPayload'],
             'payment_details.*' => ['nullable','string','max:512'],
@@ -171,6 +173,10 @@ class ServiceQuoteController extends Controller
         }
         $data['client_name'] = trim((string)($data['client_name'] ?? ''));
         $data['terms'] = trim((string)($data['terms'] ?? ''));
+        if (array_key_exists('special_instructions',$data)) {
+            $instructions=trim((string)$data['special_instructions']);
+            $data['special_instructions']=$instructions===''?null:$instructions;
+        }
         $photoCount = 0;
         $photoBytes = 0;
         foreach ($data['items'] as &$item) {
@@ -276,6 +282,9 @@ class ServiceQuoteController extends Controller
                 }
                 abort_if($quote->status !== 'draft', 409,
                     'Approved, sent or archived quotes are immutable. Create a new draft.');
+                if (array_key_exists('client_id',$data) && (int)$data['client_id'] !== (int)$quote->client_id && !array_key_exists('special_instructions',$data)) {
+                    $data['special_instructions']=null;
+                }
                 // Immutable company, original author and reference remain server-owned.
                 $quote->update(array_merge($data, [
                     'updated_by'=>$request->user()->id,'revision'=>$quote->revision + 1,

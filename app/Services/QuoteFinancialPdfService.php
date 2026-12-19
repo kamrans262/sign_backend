@@ -43,6 +43,7 @@ final class QuoteFinancialPdfService
             'vat_basis_points'=>(int)$quote->vat_basis_points,'deposit_minor'=>(int)$quote->deposit_minor,
             'deposit_fixed_minor'=>$quote->deposit_fixed_minor,'deposit_basis_points'=>(int)$quote->deposit_basis_points,
             'items'=>$items,'photos'=>$photos,'notes'=>'','terms'=>$quote->terms??'',
+            'special_instructions'=>$quote->special_instructions??'',
         ];
         return app(FinancialDocumentPdfRenderer::class)->render($data,fn(array $photo)=>$photo);
     }

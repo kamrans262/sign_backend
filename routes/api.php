@@ -247,6 +247,7 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
         // independently for reads and writes, including bulk phone import.
         Route::middleware(['company.access', 'company.permission:clients.read'])->group(function (): void {
             Route::get('/clients', [\App\Http\Controllers\Api\ClientController::class, 'index']);
+            Route::get('/clients/{client}/notes', [\App\Http\Controllers\Api\ClientController::class, 'listNotes'])->whereNumber('client');
             Route::get('/clients/{client}', [\App\Http\Controllers\Api\ClientController::class, 'show'])
                 ->whereNumber('client');
         });
@@ -254,6 +255,9 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function (): void {
             Route::post('/clients', [\App\Http\Controllers\Api\ClientController::class, 'store']);
             Route::post('/clients/import', [\App\Http\Controllers\Api\ClientController::class, 'import'])
                 ->middleware('throttle:10,1');
+            Route::post('/clients/{client}/notes', [\App\Http\Controllers\Api\ClientController::class, 'createNote'])->whereNumber('client')->middleware('throttle:20,1');
+            Route::patch('/clients/{client}/notes/{note}', [\App\Http\Controllers\Api\ClientController::class, 'updateNote'])->whereNumber('client')->whereNumber('note');
+            Route::delete('/clients/{client}/notes/{note}', [\App\Http\Controllers\Api\ClientController::class, 'deleteNote'])->whereNumber('client')->whereNumber('note');
             Route::patch('/clients/{client}', [\App\Http\Controllers\Api\ClientController::class, 'update'])
                 ->whereNumber('client');
             Route::delete('/clients/{client}', [\App\Http\Controllers\Api\ClientController::class, 'destroy'])

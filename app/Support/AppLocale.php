@@ -251,6 +251,7 @@ final class AppLocale
         'Qty' => ['fr'=>'Qté','de'=>'Menge','it'=>'Qtà'],
         'Unit Price' => ['fr'=>'Prix unitaire','de'=>'Stückpreis','it'=>'Prezzo unitario'],
         'Notes' => ['fr'=>'Notes','de'=>'Notizen','it'=>'Note'],
+        'Special Instructions' => ['fr'=>'Instructions particulières','de'=>'Besondere Anweisungen','it'=>'Istruzioni speciali'],
         'General Terms & Conditions' => ['fr'=>'Conditions générales','de'=>'Allgemeine Geschäftsbedingungen','it'=>'Termini e condizioni generali'],
         'Original Signed Document' => ['fr'=>'Document original signé','de'=>'Ursprünglich signiertes Dokument','it'=>'Documento originale firmato'],
         'Original quote' => ['fr'=>'Devis original','de'=>'Ursprüngliches Angebot','it'=>'Preventivo originale'],
