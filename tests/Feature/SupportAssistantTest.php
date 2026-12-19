@@ -137,7 +137,7 @@ final class SupportAssistantTest extends TestCase
             'Create New Quote', $reply->json('data.answer'));
         Http::assertSent(fn ($request) =>
             $request->url() === 'https://api.openai.com/v1/chat/completions' &&
-            str_contains($request->body(), 'select the existing job'));
+            str_contains($request->body(), 'Jobs > select existing job > Quotes'));
 
         // A standalone quote question is still answered by live AI.
         $this->withHeader('X-Company-Id', (string) $companyId)
