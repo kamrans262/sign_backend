@@ -112,9 +112,10 @@ final class SignatureRequestController extends Controller
         });
         try {
             $url=$this->workflow->publicUrl($token);
-            Mail::raw("Please sign your Sign2Digital quote using this secure link:\n".$url,
-                fn($message)=>$message->to($record->signer_email)
-                    ->subject('Sign2Digital signature reminder'));
+            Mail::raw("Please sign your {$record->company->name} quote using this secure link:\n".$url,
+                fn($message)=>$message->from(config('mail.from.address'), $record->company->name)
+                    ->to($record->signer_email)
+                    ->subject($record->company->name.' signature reminder'));
         } catch (\Throwable $error) {
             report($error);
             return redirect()->route('admin.signatures.show',$signature)

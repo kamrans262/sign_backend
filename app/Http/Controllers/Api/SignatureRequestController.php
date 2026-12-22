@@ -296,15 +296,18 @@ final class SignatureRequestController extends Controller
         if ($data['delivery'] === 'email') {
             try {
                 $message = trim((string) ($data['message'] ?? ''));
-                if ($message === '') $message = \App\Support\AppLocale::email('signing_request_default',[]);
+                if ($message === '') $message = str_replace('Sign2Digital', $company->name,
+                    \App\Support\AppLocale::email('signing_request_default',[]));
                 $attach = $data['attach_pdf'] ?? false;
                 $pdf = $attach ? $this->workflow->approvedBytes($item->quote) : null;
                 Mail::raw(\App\Support\AppLocale::email('signing_request_body',[
                     'message'=>$message,'expires'=>$item->expires_at->toIso8601String(),
                     'url'=>$link,
-                ]),function ($mail) use ($item, $pdf): void {
-                        $mail->to($item->signer_email)->subject(
-                            \App\Support\AppLocale::email('signing_request_subject',[]));
+                ]),function ($mail) use ($item, $pdf, $company): void {
+                        $mail->from(config('mail.from.address'), $company->name)
+                            ->to($item->signer_email)->subject(
+                            str_replace('Sign2Digital', $company->name,
+                                \App\Support\AppLocale::email('signing_request_subject',[])));
                         if ($pdf !== null) $mail->attachData($pdf, 'Sign2Digital_Approved_Quote.pdf',
                             ['mime'=>'application/pdf']);
                     });
@@ -384,10 +387,13 @@ final class SignatureRequestController extends Controller
         });
         try {
             $link = $this->workflow->publicUrl($token);
-            Mail::raw(\App\Support\AppLocale::email('signing_reminder_body',[
+            Mail::raw(str_replace('Sign2Digital', $company->name,
+                \App\Support\AppLocale::email('signing_reminder_body',[
                     'expires'=>$item->expires_at->toIso8601String(),'url'=>$link,
-                ]),fn ($mail) => $mail->to($item->signer_email)
-                    ->subject(\App\Support\AppLocale::email('signing_reminder_subject',[])));
+                ])),fn ($mail) => $mail->from(config('mail.from.address'), $company->name)
+                    ->to($item->signer_email)
+                    ->subject(str_replace('Sign2Digital', $company->name,
+                        \App\Support\AppLocale::email('signing_reminder_subject',[]))));
         } catch (\Throwable $error) {
             report($error);
             return response()->json(['message'=>'The reminder could not be sent.'],502);

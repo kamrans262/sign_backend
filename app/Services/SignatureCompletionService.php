@@ -247,10 +247,11 @@ final class SignatureCompletionService
             if(isset($sent[$normalized]))continue;
             try {
                 Mail::raw(
-                    "Your signed Sign2Digital quote ".$number.
+                    'Your signed '.$quote->company->name.' quote '.$number.
                     " is attached. Keep this immutable PDF for your records.",
-                    fn($message)=>$message->to($address)
-                        ->subject('Sign2Digital — Signed quote '.$number)
+                    fn($message)=>$message->from(config('mail.from.address'), $quote->company->name)
+                        ->to($address)
+                        ->subject($quote->company->name.' — Signed quote '.$number)
                         ->attachData($bytes,'Sign2Digital_Signed_Quote.pdf',
                             ['mime'=>'application/pdf'])
                 );

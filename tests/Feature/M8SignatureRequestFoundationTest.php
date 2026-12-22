@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -189,6 +190,67 @@ class M8SignatureRequestFoundationTest extends TestCase
             'signer_email'=>'customer@example.test','delivery'=>'email',
         ])->assertStatus(503);
         $this->assertDatabaseCount('signature_requests',1);
+    }
+
+    public function test_signature_request_and_reminder_show_company_name_from_shared_mail_address(): void
+    {
+        Storage::fake('local');
+        [$owner, $company, $client] = $this->tenant('Étienne plus SARL');
+        $quote = $this->approvedQuote($client);
+        config([
+            'mail.default' => 'smtp',
+            'mail.from.address' => 'notifications@sign2digital.test',
+            'mail.from.name' => 'Sign2Digital',
+        ]);
+
+        $senders = [];
+        Mail::shouldReceive('raw')->twice()->andReturnUsing(
+            function (string $body, callable $callback) use (&$senders): void {
+                $mail = new class {
+                    public string $address = '';
+                    public string $name = '';
+                    public string $subjectText = '';
+
+                    public function from(string $address, string $name): self
+                    {
+                        $this->address = $address;
+                        $this->name = $name;
+
+                        return $this;
+                    }
+
+                    public function to(string $address): self
+                    {
+                        return $this;
+                    }
+
+                    public function subject(string $subject): self
+                    {
+                        $this->subjectText = $subject;
+                        return $this;
+                    }
+                };
+                $callback($mail);
+                $senders[] = [$mail->address, $mail->name, $mail->subjectText, $body];
+            }
+        );
+
+        $created = $this->postJson('/api/v1/quotes/'.$quote->id.'/signature-requests', [
+            'signer_name' => 'Signing Customer',
+            'signer_email' => 'customer@example.test',
+            'delivery' => 'email',
+        ])->assertCreated()->assertJsonPath('data.delivered', true);
+        $this->postJson('/api/v1/signature-requests/'.$created->json('data.request.id').'/resend')
+            ->assertOk()->assertJsonPath('data.delivered', true);
+
+        $this->assertCount(2, $senders);
+        foreach ($senders as [$address, $name, $subject, $body]) {
+            $this->assertSame('notifications@sign2digital.test', $address);
+            $this->assertSame('Étienne plus SARL', $name);
+            $this->assertStringContainsString('Étienne plus SARL', $subject);
+            $this->assertStringContainsString('Étienne plus SARL', $body);
+            $this->assertStringNotContainsString('Sign2Digital', $subject.$body);
+        }
     }
 
     public function test_customer_only_request_can_be_replaced_only_with_verified_business_signature(): void

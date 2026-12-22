@@ -487,12 +487,21 @@ class M8SigningCompletionTest extends TestCase
             function (string $body, callable $callback) use (&$sent): void {
                 $message=new class {
                     public string $recipient='';
+                    public string $senderName='';
+                    public string $senderAddress='';
+                    public string $subjectText='';
                     public string $digest='';
                     public string $file='';
+                    public function from(string $address,string $name): self {
+                        $this->senderAddress=$address;
+                        $this->senderName=$name;
+                        return $this;
+                    }
                     public function to(string $address): self {
                         $this->recipient=$address;return $this;
                     }
                     public function subject(string $subject): self {
+                        $this->subjectText=$subject;
                         return $this;
                     }
                     public function attachData(string $bytes,string $name,array $metadata): self {
@@ -505,6 +514,10 @@ class M8SigningCompletionTest extends TestCase
                 $sent[$message->recipient]=[
                     'digest'=>$message->digest,
                     'filename'=>$message->file,
+                    'sender_name'=>$message->senderName,
+                    'sender_address'=>$message->senderAddress,
+                    'subject'=>$message->subjectText,
+                    'body'=>$body,
                 ];
             }
         );
@@ -517,6 +530,10 @@ class M8SigningCompletionTest extends TestCase
         foreach($sent as $delivery){
             $this->assertSame($artifact->signed_pdf_sha256,$delivery['digest']);
             $this->assertSame('Sign2Digital_Signed_Quote.pdf',$delivery['filename']);
+            $this->assertSame($company->name,$delivery['sender_name']);
+            $this->assertSame(config('mail.from.address'),$delivery['sender_address']);
+            $this->assertStringContainsString($company->name,$delivery['subject']);
+            $this->assertStringContainsString($company->name,$delivery['body']);
         }
         $this->assertDatabaseCount('signed_document_artifacts',1);
         $this->assertDatabaseHas('signature_requests',
