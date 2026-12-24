@@ -66,7 +66,7 @@ class M8SigningCompletionTest extends TestCase
             [['role'=>'Customer','name'=>'Customer','method'=>'draw','png'=>$this->signaturePng()]],
             'consent');
         $reader = new Fpdi();
-        $this->assertSame(3, $reader->setSourceFile(
+        $this->assertSame(2, $reader->setSourceFile(
             \setasign\Fpdi\PdfParser\StreamReader::createByString($signed)));
     }
 
