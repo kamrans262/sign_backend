@@ -12,8 +12,9 @@ use setasign\Fpdi\PdfParser\Type\{PdfArray, PdfDictionary, PdfString, PdfHexStri
  * Builds a new signed evidence PDF from the exact M7 approval-frozen PDF.
  *
  * This is an evidenced electronic signature (not a qualified PKI/PAdES
- * certificate). All approved pages are imported unchanged as visual templates;
- * signer evidence is appended in a distinct page, never silently substituted.
+ * certificate). The approved pages are retained as visual templates, with
+ * customer ink placed in the existing signature field when its anchor exists.
+ * Consent and signer evidence are kept privately by SignatureCompletionService.
  */
 final class SignedPdfService
 {
@@ -22,15 +23,6 @@ final class SignedPdfService
         $value = mb_substr(trim($value), 0, $limit);
         $converted = iconv('UTF-8', 'Windows-1252//TRANSLIT//IGNORE', $value);
         return preg_replace('/[\x00-\x1F\x7F]/', ' ', (string) $converted) ?? '';
-    }
-
-    private function text(Fpdi $pdf, string $label, string $value): void
-    {
-        $pdf->SetFont('Helvetica','B',10);
-        $pdf->MultiCell(168,5,self::label($label));
-        $pdf->SetFont('Helvetica','',10);
-        $pdf->MultiCell(168,5,self::label($value));
-        $pdf->Ln(3);
     }
 
     public static function validatePng(string $bytes): void
@@ -48,8 +40,9 @@ final class SignedPdfService
     }
 
     /**
-     * Optional machine-readable position in a frozen PDF. Existing historical
-     * PDFs without an anchor continue to use their original evidence page.
+     * Optional machine-readable position in a frozen PDF. Historical PDFs
+     * without an anchor retain their original pages; verification evidence
+     * remains in the private signed-artifact audit record.
      * All positions use millimetres measured from the upper left.
      */
     public function signatureAnchor(string $source, int $pageCount): ?array
@@ -122,7 +115,7 @@ final class SignedPdfService
 
     /**
      * Place verified customer ink above the existing line without replacing
-     * any frozen source page. The appended evidence record remains intact.
+     * any frozen source page. Evidence is retained in private storage.
      */
     public function stampCustomer(Fpdi $pdf, array $anchor, array $signer,
         \DateTimeInterface $date): void
@@ -188,6 +181,15 @@ final class SignedPdfService
             throw new \RuntimeException('The PDF importing library is not installed.');
         }
 
+        // Removing the visible evidence page must not remove signer validation.
+        foreach ($signers as $signer) {
+            if (isset($signer['png'])) {
+                self::validatePng($signer['png']);
+            } elseif (!isset($signer['strokes']) || !is_array($signer['strokes'])) {
+                throw new \InvalidArgumentException('Missing signer evidence.');
+            }
+        }
+
         $pdf = new Fpdi();
         $pdf->SetAutoPageBreak(false);
         $pdf->SetTitle(self::label('Sign2Digital Signed '.$documentType.' '.$quoteNumber));
@@ -218,73 +220,14 @@ final class SignedPdfService
             }
         }
 
-        $pdf->AddPage('P','A4');
-        $pdf->SetMargins(20,20,20);
-        $pdf->SetXY(20,20);
-        $pdf->SetTextColor(18,37,54);
-        $pdf->SetFont('Helvetica','B',17);
-        $pdf->Cell(168,11,'Sign2Digital - Signature Record',0,1);
-        $pdf->SetDrawColor(22,98,130);
-        $pdf->SetLineWidth(0.5);
-        $pdf->Line(20,34,188,34);
-        $pdf->SetY(39);
-        $this->text($pdf,'Document',self::label($documentType.' '.$quoteNumber));
-        $this->text($pdf,'Sign2Digital document ID',$documentId);
-        $this->text($pdf,'Signature request ID',$requestId);
-        $this->text($pdf,'Approved document SHA-256',$sourceHash);
-        $this->text($pdf,'Consent reference',$consentReference);
-        $this->text($pdf,'Signed at (UTC)', $signedAt->format('Y-m-d H:i:s').' UTC');
-        $pdf->Ln(2);
-
-        $tempPaths = [];
-        try {
-            foreach ($signers as $index => $signer) {
-                $pdf->SetFont('Helvetica','B',12);
-                $pdf->SetX(20);
-                $pdf->Cell(168,8,self::label(($index+1).'. '.$signer['role'].' signature'),0,1);
-                $pdf->SetFont('Helvetica','',10);
-                $pdf->SetX(20);
-                $pdf->Cell(168,6,self::label('Name: '.$signer['name']),0,1);
-                $top=$pdf->GetY()+2;
-                if (isset($signer['png'])) {
-                    self::validatePng($signer['png']);
-                    $tmp=tempnam(sys_get_temp_dir(),'s2d_sig_');
-                    if ($tmp === false || file_put_contents($tmp, $signer['png']) !== strlen($signer['png'])) {
-                        throw new \RuntimeException('Signature image processing failed.');
-                    }
-                    @chmod($tmp,0600);
-                    $tempPaths[]=$tmp;
-                    $pdf->Image($tmp,22,$top,65,20,'PNG');
-                } elseif (isset($signer['strokes'])) {
-                    $pdf->SetDrawColor(18,37,54);
-                    $pdf->SetLineWidth(0.55);
-                    foreach ($signer['strokes'] as $stroke) {
-                        $prior=null;
-                        foreach ($stroke as $point) {
-                            $xy=[22+((float)$point['x'])*65, $top+((float)$point['y'])*20];
-                            if ($prior) $pdf->Line($prior[0],$prior[1],$xy[0],$xy[1]);
-                            $prior=$xy;
-                        }
-                    }
-                } else {
-                    throw new \InvalidArgumentException('Missing signer evidence.');
-                }
-                $pdf->SetDrawColor(138,154,168);
-                $pdf->Line(20,$top+23,90,$top+23);
-                $pdf->SetY($top+30);
-            }
-            if ($pdf->GetY() > 278) throw new \RuntimeException('Signature record exceeds one page.');
-            $pdf->SetY(278);
-            $pdf->SetFont('Helvetica','',8);
-            $pdf->MultiCell(168,4,'Evidence of electronic consent. This PDF is not a qualified cryptographic digital signature.');
-            $result=$pdf->Output('S');
-            if (!is_string($result) || !str_starts_with($result,'%PDF-') ||
-                !str_contains(substr($result,-4096),'%%EOF')) {
-                throw new \RuntimeException('Generated signed PDF failed validation.');
-            }
-            return $result;
-        } finally {
-            foreach ($tempPaths as $path) @unlink($path);
+        // Keep the exact number of approved pages. All signature/consent
+        // evidence is stored privately by SignatureCompletionService, not
+        // appended to the customer's signed quotation.
+        $result = $pdf->Output('S');
+        if (!is_string($result) || !str_starts_with($result,'%PDF-') ||
+            !str_contains(substr($result,-4096),'%%EOF')) {
+            throw new \RuntimeException('Generated signed PDF failed validation.');
         }
+        return $result;
     }
 }
