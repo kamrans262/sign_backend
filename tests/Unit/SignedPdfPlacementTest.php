@@ -96,7 +96,7 @@ final class SignedPdfPlacementTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $signed);
         $this->assertStringContainsString('(15/11/2026)', $this->drawingStreams($signed));
         $reader = new Fpdi();
-        $this->assertSame(2, $reader->setSourceFile(
+        $this->assertSame(1, $reader->setSourceFile(
             \setasign\Fpdi\PdfParser\StreamReader::createByString($signed)
         ));
         // The frozen original remains distinct and is never rewritten.
@@ -114,7 +114,7 @@ final class SignedPdfPlacementTest extends TestCase
             '(15/11/2026)', $this->drawingStreams($signed)
         );
         $reader = new Fpdi();
-        $this->assertSame(3, $reader->setSourceFile(
+        $this->assertSame(2, $reader->setSourceFile(
             \setasign\Fpdi\PdfParser\StreamReader::createByString($signed)
         ));
     }
@@ -134,13 +134,17 @@ final class SignedPdfPlacementTest extends TestCase
             $this->drawingStreams($signed));
     }
 
-    public function test_historical_unanchored_pdf_keeps_original_evidence_only(): void
+    public function test_historical_unanchored_pdf_keeps_pages_without_extra_record(): void
     {
         $signed = $this->sign($this->approved(false));
         $this->assertStringNotContainsString(
             '(15/11/2026)', $this->drawingStreams($signed)
         );
-        $this->assertStringContainsString('Sign2Digital - Signature Record',
+        $this->assertStringNotContainsString('Sign2Digital - Signature Record',
             $this->drawingStreams($signed));
+        $reader = new Fpdi();
+        $this->assertSame(1, $reader->setSourceFile(
+            \setasign\Fpdi\PdfParser\StreamReader::createByString($signed)
+        ));
     }
 }
