@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Storage;
 
 final class QuoteFinancialPdfService
 {
-    public function render(ServiceQuote $quote,Company $company,string $locale): string
+    public function render(ServiceQuote $quote,Company $company,string $locale,bool $businessOnly=false): string
     {
         abort_unless((int)$quote->company_id===(int)$company->id,404);
         abort_unless($quote->status==='draft' && $quote->total_minor!==null &&
@@ -39,6 +39,7 @@ final class QuoteFinancialPdfService
             'invoice_date'=>$quote->quote_date->format('Y-m-d'),'due_date'=>$quote->valid_until?->format('Y-m-d'),
             'currency'=>$quote->currency,'locale'=>$locale,'payment_details'=>$payment,
             'pdf_style'=>\App\Support\CompanyPdfStyle::read((int)$company->id),
+            'customer_signature_required'=>!$businessOnly,
             'subtotal_minor'=>(int)$quote->subtotal_minor,'vat_minor'=>(int)$quote->vat_minor,'total_minor'=>(int)$quote->total_minor,
             'vat_basis_points'=>(int)$quote->vat_basis_points,'deposit_minor'=>(int)$quote->deposit_minor,
             'deposit_fixed_minor'=>$quote->deposit_fixed_minor,'deposit_basis_points'=>(int)$quote->deposit_basis_points,
