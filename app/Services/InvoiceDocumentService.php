@@ -120,10 +120,14 @@ final class InvoiceDocumentService
     public function issue(Request $request, Company $company, int $invoice): array
     {
         $this->manager($request,$company);
-        $request->validate(['confirm'=>['required','accepted']]);
+        $input=$request->validate([
+            'confirm'=>['required','accepted'],
+            'business_signature_only'=>['sometimes','boolean'],
+        ]);
+        $businessOnly=(bool)($input['business_signature_only']??false);
         $newPath=null;
         try {
-            $issue=DB::transaction(function()use($company,$request,$invoice,&$newPath){
+            $issue=DB::transaction(function()use($company,$request,$invoice,$businessOnly,&$newPath){
                 DB::table('companies')->where('id',$company->id)->lockForUpdate()->firstOrFail();
                 $row=DB::table('service_invoices')->where('company_id',$company->id)
                     ->where('id',$invoice)->lockForUpdate()->firstOrFail();
@@ -138,8 +142,13 @@ final class InvoiceDocumentService
                 app(\App\Services\M23BillingService::class)->recordIssue(
                     (int)$company->id,'invoice',(int)$invoice,$request->user()?->id);
                 $snapshot=$this->snapshot($row,$company);
+                if ($businessOnly) $snapshot['customer_signature_required']=false;
                 $canonical=json_encode($snapshot,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
                 $bytes=$this->pdf($snapshot);
+                if ($businessOnly) {
+                    $bytes=app(BusinessDocumentSignatureService::class)
+                        ->stamp($bytes,$request->user(),now()->utc());
+                }
                 $sha=hash('sha256',$bytes);
                 $newPath='invoices/'.$company->id.'/'.$invoice.'/issued/'.
                     $row->revision.'/'.Str::uuid().'_'.$sha.'.pdf';
@@ -614,10 +623,11 @@ final class InvoiceDocumentService
             abort_if(DB::table('service_invoice_deliveries')->where('company_id',$company->id)
                 ->where('service_invoice_id',$invoice)->where('status','pending')->exists(),
                 409,'A previous invoice email is still pending. Check delivery history before retrying.');
-            $link=$this->linkFor($issue);
+            // PDF delivery never issues a customer-signing capability.
+            $link=$data['mode']==='link' ? $this->linkFor($issue) : null;
             $id=DB::table('service_invoice_deliveries')->insertGetId([
                 'company_id'=>$company->id,'service_invoice_id'=>$invoice,
-                'service_invoice_issue_id'=>$issue->id,'customer_link_id'=>$link['id'],
+                'service_invoice_issue_id'=>$issue->id,'customer_link_id'=>$link['id']??null,
                 'actor_user_id'=>$request->user()?->id,
                 'recipient_email'=>$data['recipient_email'],'mode'=>$data['mode'],
                 'request_key'=>$data['request_key'],'status'=>'pending',
@@ -635,10 +645,13 @@ final class InvoiceDocumentService
                 $data['message']=$email['message'];
             }
             $attachment=$data['mode']==='pdf'?$this->finalBytes($issue):null;
-            Mail::raw(\App\Support\AppLocale::email('invoice_body', [
+            $body=$data['mode']==='pdf'
+                ? trim((string)($data['message']??$email['message']))
+                : \App\Support\AppLocale::email('invoice_body',[
                     'number'=>$number,'message'=>$data['message']??'',
                     'url'=>$link['link'],
-                ],$locale),function($mail)use($data,$email,$attachment,$filename){
+                ],$locale);
+            Mail::raw($body,function($mail)use($data,$email,$attachment,$filename){
                     $mail->to($data['recipient_email'])
                         ->subject($email['subject']);
                     if($attachment!==null)$mail->attachData($attachment,$filename,
@@ -648,8 +661,8 @@ final class InvoiceDocumentService
             report($error);
             DB::table('service_invoice_deliveries')->where('id',$id)
                 ->update(['status'=>'failed','updated_at'=>now()]);
-            DB::table('service_invoice_customer_links')->where('id',$link['id'])
-                ->update(['revoked_at'=>now()]);
+            if ($link !== null) DB::table('service_invoice_customer_links')
+                ->where('id',$link['id'])->update(['revoked_at'=>now()]);
             abort(502,'Invoice delivery was not confirmed.');
         }
         DB::transaction(function()use($company,$invoice,$id,$request,$issue,$data):void{
