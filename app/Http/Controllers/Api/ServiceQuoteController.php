@@ -443,7 +443,7 @@ class ServiceQuoteController extends Controller
             $finalPdf = $approvedPdf;
             if (!empty($input['business_signature_only'])) {
                 $unsigned = $approvedPdf ?? app(\App\Services\QuoteFinancialPdfService::class)
-                    ->render($item, $company, \App\Support\AppLocale::forRequest($request));
+                    ->render($item, $company, \App\Support\AppLocale::forRequest($request), true);
                 $finalPdf = app(\App\Services\BusinessDocumentSignatureService::class)
                     ->stamp($unsigned, $request->user(), now()->utc());
             }
