@@ -402,6 +402,7 @@ class ServiceQuoteController extends Controller
             'confirmed' => ['required', 'accepted'],
             'file' => ['nullable','file','max:5120'],
             'expected_revision' => ['sometimes', 'integer', 'min:1'],
+            'business_signature_only' => ['sometimes', 'boolean'],
         ]);
         $company = $this->company($request);
         $approvedPdf = $this->verifiedPdfUpload($request);
@@ -437,6 +438,15 @@ class ServiceQuoteController extends Controller
                     ]);
                 }
             }
+            // The new app workflow freezes business-signed bytes, never a
+            // signing request. Existing legacy approvals remain unchanged.
+            $finalPdf = $approvedPdf;
+            if (!empty($input['business_signature_only'])) {
+                $unsigned = $approvedPdf ?? app(\App\Services\QuoteFinancialPdfService::class)
+                    ->render($item, $company, \App\Support\AppLocale::forRequest($request));
+                $finalPdf = app(\App\Services\BusinessDocumentSignatureService::class)
+                    ->stamp($unsigned, $request->user(), now()->utc());
+            }
             app(\App\Services\M23BillingService::class)->recordIssue(
                 (int)$company->id,'quote',(int)$item->id,$request->user()?->id);
             $item->update([
@@ -445,12 +455,12 @@ class ServiceQuoteController extends Controller
                 'updated_by' => $request->user()->id,
                 'revision' => $item->revision + 1,
             ]);
-            if ($approvedPdf !== null) {
-                $sha = hash('sha256', $approvedPdf);
+            if ($finalPdf !== null) {
+                $sha = hash('sha256', $finalPdf);
                 $path = 'quotes/approved/'.$company->id.'/'.$item->id.'/'.
                     $item->revision.'/'.$sha.'.pdf';
                 // The local disk is storage/app/private, never the web root.
-                if (!Storage::disk('local')->put($path, $approvedPdf)) {
+                if (!Storage::disk('local')->put($path, $finalPdf)) {
                     throw ValidationException::withMessages([
                         'file' => 'The approved PDF could not be stored privately.',
                     ]);
@@ -608,14 +618,20 @@ class ServiceQuoteController extends Controller
             return response()->json(['message'=>'Email delivery is not configured.'],503);
         }
 
-        $link = URL::temporarySignedRoute('quotes.public',
-            now()->addDays(7), ['quote'=>$item->id,'v'=>$item->link_version,'lang'=>\App\Support\AppLocale::current()]);
+        // Direct PDF delivery: no customer signing/view link in the message.
         $number = $item->custom_quote_number ?: $item->reference_number;
         $filename = 'Sign2Digital_Quote_'.preg_replace('/[^A-Za-z0-9_-]/','_', $number).'.pdf';
         try {
-            Mail::raw(\App\Support\AppLocale::email('quote_pdf_body',[
-                    'number'=>$number,'message'=>$data['message']??'','url'=>$link,
-                ]),function ($mail) use ($data,$number,$bytes,$filename): void {
+            $message = trim((string)($data['message'] ?? ''));
+            if ($message === '') {
+                $message = match (\App\Support\AppLocale::current()) {
+                    'fr' => 'Veuillez trouver votre devis en pièce jointe.',
+                    'de' => 'Anbei finden Sie Ihr Angebot.',
+                    'it' => 'In allegato trova il preventivo.',
+                    default => 'Please find your quotation attached.',
+                };
+            }
+            Mail::raw($message,function ($mail) use ($data,$number,$bytes,$filename): void {
                     $mail->to($data['recipient_email'])
                         ->subject(\App\Support\AppLocale::email('quote_subject',['number'=>$number]))
                         ->attachData($bytes,$filename,['mime'=>'application/pdf']);
