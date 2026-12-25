@@ -78,7 +78,16 @@ final class InvoiceService
             ->join('service_invoice_issues as d','d.id','=','s.service_invoice_issue_id')
             ->where('s.company_id',$row->company_id)->where('s.service_invoice_id',$row->id)
             ->where('d.revision',$row->revision)->first(['s.signed_at']);
+        // The customer no longer needs to sign invoices issued by the new
+        // business-only flow. Legacy issues keep their original requirement.
+        $issueSnapshot=DB::table('service_invoice_issues')
+            ->where('company_id',$row->company_id)
+            ->where('service_invoice_id',$row->id)
+            ->where('revision',$row->revision)->value('snapshot');
+        $issuedData=is_string($issueSnapshot) ? json_decode($issueSnapshot,true) : null;
+        $customerSignatureRequired=($issuedData['customer_signature_required']??true)!==false;
         return [
+            'customer_signature_required'=>$customerSignatureRequired,
             'customer_signed_at'=>$signed?->signed_at,
             'id'=>(int)$row->id,'company_id'=>(int)$row->company_id,
             'job_id'=>$row->service_job_id===null?null:(int)$row->service_job_id,'client_id'=>(int)$row->client_id,
