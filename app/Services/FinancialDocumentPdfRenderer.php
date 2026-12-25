@@ -244,7 +244,7 @@ final class FinancialDocumentPdfRenderer
         $pdf->SetDrawColor(138,154,168);$pdf->SetLineWidth(.4);
         $pdf->Line($x,$y,$x+$w,$y);$pdf->Line($dateX,$y,$dateX+$w,$y);
         FinancialDocumentPdfStyle::font($pdf,FinancialDocumentPdfStyle::CAPTION);$pdf->SetTextColor(...$grey);
-        $pdf->SetXY($x,$y+1);$pdf->Cell($w,4,$t('Customer Signature'));
+        $pdf->SetXY($x,$y+1);$pdf->Cell($w,4,$t(($s['customer_signature_required']??true) ? 'Customer Signature' : 'Business Signature'));
         $pdf->SetXY($dateX,$y+1);$pdf->Cell($w,4,$t('Date'));
         $pdf->SetSubject(sprintf('S2D-SIG-V1:%d:%.3f:%.3f:%.3f:%.3f',$pdf->PageNo(),$x,$y,$dateX,$w));
         $pdf->SetY($y+5);
