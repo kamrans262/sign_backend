@@ -615,4 +615,53 @@ class M6ServiceQuoteManagementTest extends TestCase
         }
         $this->assertDatabaseCount('service_quotes',0);
     }
+
+    public function test_business_signed_quote_is_emailed_without_any_customer_signing_request(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        Mail::fake();
+        $owner=$this->owner('business-quote@example.test');
+        $company=$this->company($owner,'Direct Quotes SA');
+        $client=$this->client($company);
+        $this->asTenant($owner,$company);
+
+        $image=imagecreatetruecolor(180,70);
+        imagefill($image,0,0,imagecolorallocate($image,255,255,255));
+        imageline($image,10,45,140,20,imagecolorallocate($image,18,37,54));
+        ob_start();
+        imagepng($image);
+        $png=ob_get_clean();
+        imagedestroy($image);
+        $this->postJson('/api/v1/me/signatures',['png'=>base64_encode($png)])
+            ->assertOk()->assertJsonPath('data.signatures.0.is_default',true);
+
+        $id=$this->postJson('/api/v1/quotes',$this->draft($client))
+            ->assertCreated()->json('data.quote.id');
+        $url='/api/v1/quotes/'.$id;
+        $unsigned=$this->get($url.'/review-pdf?revision=1&lang=en&business_signature_only=1')
+            ->assertOk()->baseResponse->getContent();
+        $reader=new \setasign\Fpdi\Fpdi();
+        $before=$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($unsigned));
+        $this->post($url.'/approve',[
+            'confirmed'=>'1','expected_revision'=>'1','business_signature_only'=>'1',
+            'file'=>UploadedFile::fake()->createWithContent('quote.pdf',$unsigned),
+        ],['Accept'=>'application/json'])->assertOk();
+        $signed=$this->get($url.'/approved-pdf')->assertOk()->baseResponse->getContent();
+        $this->assertNotSame(hash('sha256',$unsigned),hash('sha256',$signed));
+        $signedReader=new \setasign\Fpdi\Fpdi();
+        $after=$signedReader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($signed));
+        $this->assertSame($before,$after,'Never append a Signature Record page.');
+        $this->assertDatabaseCount('signature_requests',0);
+        $sent=$this->postJson($url.'/share-email-pdf',[
+            'recipient_email'=>'marc@example.test',
+            'message'=>'The completed quotation is attached.',
+        ])->assertOk()->assertJsonPath('data.delivered',true)
+            ->assertJsonPath('data.pdf_attached',true);
+        $quote=ServiceQuote::findOrFail($id);
+        $this->assertSame('sent',$quote->status);
+        $this->assertSame(hash('sha256',$signed),$sent->json('data.approved_pdf_sha256'));
+        $this->assertDatabaseCount('signature_requests',0);
+        Mail::assertSentCount(1);
+    }
+
 }
