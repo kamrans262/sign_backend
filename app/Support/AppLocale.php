@@ -243,6 +243,7 @@ final class AppLocale
         'Site Photos' => ['fr'=>'Photos du chantier','de'=>'Baustellenfotos','it'=>'Foto del cantiere'],
         'Photo evidence verified for this report.' => ['fr'=>'Photos justificatives vérifiées pour ce rapport.','de'=>'Fotobelege für diesen Bericht geprüft.','it'=>'Prove fotografiche verificate per questo rapporto.'],
         'Customer Signature' => ['fr'=>'Signature du client','de'=>'Unterschrift des Kunden','it'=>'Firma del cliente'],
+        'Business Signature' => ['fr'=>'Signature de l’entreprise','de'=>'Unterschrift des Unternehmens','it'=>'Firma dell’azienda'],
         'Subtotal' => ['fr'=>'Sous-total','de'=>'Zwischensumme','it'=>'Subtotale'],
         'Total' => ['fr'=>'Total','de'=>'Gesamtbetrag','it'=>'Totale'],
         'VAT' => ['fr'=>'TVA','de'=>'MwSt.','it'=>'IVA'],
