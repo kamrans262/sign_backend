@@ -85,7 +85,11 @@ final class InvoiceService
             ->where('service_invoice_id',$row->id)
             ->where('revision',$row->revision)->value('snapshot');
         $issuedData=is_string($issueSnapshot) ? json_decode($issueSnapshot,true) : null;
-        $customerSignatureRequired=($issuedData['customer_signature_required']??true)!==false;
+        // New, unissued invoices use business-only signing. Legacy issued
+        // invoices retain the requirement frozen in their original snapshot.
+        $customerSignatureRequired=$issueSnapshot !== null
+            ? (($issuedData['customer_signature_required']??true)!==false)
+            : false;
         return [
             'customer_signature_required'=>$customerSignatureRequired,
             'customer_signed_at'=>$signed?->signed_at,
