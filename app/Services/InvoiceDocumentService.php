@@ -256,6 +256,9 @@ final class InvoiceDocumentService
 
     private function linkFor(object $issue): array
     {
+        $snapshot=$this->verifiedSnapshot($issue);
+        abort_if(($snapshot['customer_signature_required']??true)===false,409,
+            'This invoice is business-signed and needs no customer signing link.');
         $token=bin2hex(random_bytes(32));
         $expiry=now()->addDays(7);
         $id=DB::table('service_invoice_customer_links')->insertGetId([
