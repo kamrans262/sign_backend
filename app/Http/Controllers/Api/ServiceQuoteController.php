@@ -386,10 +386,11 @@ class ServiceQuoteController extends Controller
      */
     public function reviewPdf(Request $request,int $quote)
     {
-        $data=$request->validate(['revision'=>['required','integer','min:1'],'lang'=>['nullable','in:en,fr,de,it']]);
+        $data=$request->validate(['revision'=>['required','integer','min:1'],'lang'=>['nullable','in:en,fr,de,it'],'business_signature_only'=>['sometimes','boolean']]);
         $item=$this->scoped($request,$quote);
         abort_unless((int)$item->revision===(int)$data['revision'],409,'Quote changed. Reload before approving.');
-        $bytes=app(\App\Services\QuoteFinancialPdfService::class)->render($item,$this->company($request),$data['lang']??\App\Support\AppLocale::current());
+        $bytes=app(\App\Services\QuoteFinancialPdfService::class)->render($item,$this->company($request),$data['lang']??\App\Support\AppLocale::current(),
+            (bool)($data['business_signature_only']??false));
         abort_if(strlen($bytes)>5*1024*1024,422,'The quote PDF exceeds 5 MB.');
         return response($bytes,200,['Content-Type'=>'application/pdf','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
     }
