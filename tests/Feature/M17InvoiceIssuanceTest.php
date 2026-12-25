@@ -533,4 +533,65 @@ final class M17InvoiceIssuanceTest extends TestCase
         $this->assertSame($hash,hash('sha256',$this->get($url.'/pdf')
             ->assertOk()->baseResponse->getContent()));
     }
+
+    public function test_business_only_invoice_freezes_signature_and_sends_pdf_without_customer_link(): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        [$owner,$company,$id]=$this->readyInvoice();
+        $image=imagecreatetruecolor(200,80);
+        imagefill($image,0,0,imagecolorallocate($image,255,255,255));
+        $ink=imagecolorallocate($image,18,37,54);
+        imageline($image,15,60,170,25,$ink);
+        ob_start();
+        imagepng($image);
+        $png=ob_get_clean();
+        imagedestroy($image);
+        $this->postJson('/api/v1/me/signatures',['png'=>base64_encode($png)])
+            ->assertOk()->assertJsonPath('data.signatures.0.is_default',true);
+
+        $url='/api/v1/invoices/'.$id;
+        $issued=$this->postJson($url.'/issue',[
+            'confirm'=>true,'business_signature_only'=>true,
+        ])->assertOk()->json('data.document');
+        $this->assertSame(64,strlen($issued['sha256']));
+        $issue=DB::table('service_invoice_issues')->where('service_invoice_id',$id)->firstOrFail();
+        $snapshot=json_decode($issue->snapshot,true,512,JSON_THROW_ON_ERROR);
+        $this->assertFalse($snapshot['customer_signature_required']);
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.invoice.customer_signature_required',false);
+        $pdf=$this->get($url.'/pdf')->assertOk()->baseResponse->getContent();
+        $this->assertSame($issued['sha256'],hash('sha256',$pdf));
+        $this->assertStringStartsWith('%PDF-',$pdf);
+        $reader=new \setasign\Fpdi\Fpdi();
+        $pages=$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($pdf));
+        $this->assertGreaterThan(0,$pages);
+        $this->assertNotNull(app(\App\Services\SignedPdfService::class)->signatureAnchor($pdf,$pages));
+        $this->postJson($url.'/customer-link')->assertStatus(409);
+        $this->assertDatabaseCount('service_invoice_customer_links',0);
+
+        $sent=$this->postJson($url.'/send',[
+            'mode'=>'pdf','recipient_email'=>'marie@example.test',
+            'request_key'=>'bizonly-invoice-'.$id,
+        ])->assertOk()->assertJsonPath('data.delivered',true)
+          ->assertJsonPath('data.pdf_attached',true);
+        $this->assertSame($issued['sha256'],$sent->json('data.pdf_sha256'));
+        $this->assertDatabaseCount('service_invoice_customer_links',0);
+        $this->assertDatabaseHas('service_invoice_deliveries',[
+            'service_invoice_id'=>$id,'mode'=>'pdf','customer_link_id'=>null,'status'=>'sent',
+        ]);
+        Mail::assertSentCount(1);
+        $this->get($url.'/pdf')->assertOk()->assertContent($pdf);
+    }
+
+    public function test_business_only_invoice_requires_a_real_saved_signature(): void
+    {
+        Storage::fake('local');
+        [$owner,$company,$id]=$this->readyInvoice();
+        $this->postJson('/api/v1/invoices/'.$id.'/issue',[
+            'confirm'=>true,'business_signature_only'=>true,
+        ])->assertStatus(422);
+        $this->assertDatabaseCount('service_invoice_issues',0);
+    }
+
 }
