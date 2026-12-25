@@ -566,7 +566,14 @@ final class M17InvoiceIssuanceTest extends TestCase
         $reader=new \setasign\Fpdi\Fpdi();
         $pages=$reader->setSourceFile(\setasign\Fpdi\PdfParser\StreamReader::createByString($pdf));
         $this->assertGreaterThan(0,$pages);
-        $this->assertNotNull(app(\App\Services\SignedPdfService::class)->signatureAnchor($pdf,$pages));
+        // Stamping the issuer must not append a separate Signature Record page.
+        $unsigned=app(\App\Services\FinancialDocumentPdfRenderer::class)->render(
+            array_replace($snapshot,['customer_signature_required'=>false]),
+            fn(array $photo)=>throw new \LogicException('No photos in this invoice'));
+        $readerOriginal=new \setasign\Fpdi\Fpdi();
+        $originalPages=$readerOriginal->setSourceFile(
+            \setasign\Fpdi\PdfParser\StreamReader::createByString($unsigned));
+        $this->assertSame($originalPages,$pages);
         $this->postJson($url.'/customer-link')->assertStatus(409);
         $this->assertDatabaseCount('service_invoice_customer_links',0);
 
