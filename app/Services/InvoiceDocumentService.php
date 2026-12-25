@@ -114,7 +114,13 @@ final class InvoiceDocumentService
     {
         $row=$this->invoices->find((int)$company->id,$invoice);
         abort_unless($row->status==='draft',409,'Use the issued invoice PDF.');
-        return $this->pdf($this->snapshot($row,$company));
+        $snapshot=$this->snapshot($row,$company);
+        if ($request->boolean('business_signature_only')) {
+            $snapshot['customer_signature_required']=false;
+            return app(BusinessDocumentSignatureService::class)
+                ->stamp($this->pdf($snapshot),$request->user(),now()->utc());
+        }
+        return $this->pdf($snapshot);
     }
 
     public function issue(Request $request, Company $company, int $invoice): array
